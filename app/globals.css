@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --navy: #1B2A4A;
+  --red: #B91C1C;
+  --bg: #F7F5F0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #F7F5F0;
+  color: #1B2A4A;
+  font-family: Georgia, serif;
+}
+
+/* Masonry grid */
+.masonry-grid {
+  columns: 1;
+  column-gap: 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .masonry-grid { columns: 2; }
+}
+
+@media (min-width: 1024px) {
+  .masonry-grid { columns: 3; }
+}
+
+.masonry-item {
+  break-inside: avoid;
+  margin-bottom: 1.5rem;
+}
+
+/* Article content styling */
+.article-body h2 { font-size: 1.5rem; font-weight: 700; margin: 1.5rem 0 0.75rem; color: #1B2A4A; }
+.article-body h3 { font-size: 1.25rem; font-weight: 600; margin: 1.25rem 0 0.5rem; color: #1B2A4A; }
+.article-body p { margin-bottom: 1.25rem; line-height: 1.8; color: #2d3748; }
+.article-body a { color: #B91C1C; text-decoration: underline; }
+.article-body ul { list-style: disc; padding-left: 1.5rem; margin-bottom: 1.25rem; color: #2d3748; }
+.article-body ol { list-style: decimal; padding-left: 1.5rem; margin-bottom: 1.25rem; color: #2d3748; }
+.article-body blockquote { border-left: 3px solid #B91C1C; padding-left: 1rem; margin: 1.5rem 0; font-style: italic; color: #1B2A4A; font-size: 1.1rem; background: #f0ece6; padding: 1rem 1rem 1rem 1.5rem; border-radius: 0 8px 8px 0; }
