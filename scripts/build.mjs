@@ -16,11 +16,11 @@ const LOCAL = process.env.BRIEF_CONTENT_DIR;
 const NOINDEX = process.env.BRIEF_INDEXABLE !== '1';
 const UA = 'Mozilla/5.0 (compatible; brief-build/1.0)';
 // HTTP/1.1 requests with retries (the WordPress host rejects some HTTP/2 streams).
-function get(u, tries = 4) {
+function httpGet(u, tries = 4) {
   return new Promise((resolve, reject) => {
     const req = https.get(u, { headers: { 'User-Agent': UA, 'Accept': '*/*' }, timeout: 30000 }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        res.resume(); return resolve(get(new URL(res.headers.location, u).href, tries));
+        res.resume(); return resolve(httpGet(new URL(res.headers.location, u).href, tries));
       }
       const chunks = []; res.on('data', c => chunks.push(c));
       res.on('end', () => resolve({ ok: res.statusCode < 300, status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
@@ -31,7 +31,7 @@ function get(u, tries = 4) {
   }).catch(async (e) => {
     if (tries <= 1) throw e;
     await new Promise(r => setTimeout(r, 1500));
-    return get(u, tries - 1);
+    return httpGet(u, tries - 1);
   });
 }
 
@@ -42,7 +42,7 @@ async function api(endpoint, query = '') {
   }
   let page = 1, all = [];
   for (;;) {
-    const r = await get(`${SRC}/wp-json/wp/v2/${endpoint}?per_page=100&page=${page}${query}`);
+    const r = await httpGet(`${SRC}/wp-json/wp/v2/${endpoint}?per_page=100&page=${page}${query}`);
     if (!r.ok) { if (page === 1) console.warn(`[warn] ${endpoint}: HTTP ${r.status}`); break; }
     all = all.concat(JSON.parse(r.body.toString('utf8')));
     const pages = Number(r.headers['x-wp-totalpages'] || 1);
@@ -62,7 +62,7 @@ const [rawPosts, rawPages, cats, tags, rawComments] = await Promise.all([
 if (!rawPosts.length) throw new Error('No posts came back from WordPress; stopping so a blank site is never published.');
 
 let homeHtml = '';
-if (!LOCAL) { try { homeHtml = (await get(SRC + '/')).body.toString('utf8'); } catch {} }
+if (!LOCAL) { try { homeHtml = (await httpGet(SRC + '/')).body.toString('utf8'); } catch {} }
 else { try { homeHtml = await fs.readFile(path.join(LOCAL, 'home.html'), 'utf8'); } catch {} }
 
 // ---------- normalise ----------
@@ -272,7 +272,7 @@ async function grab(p) {
   const dest = path.join(OUT, decodeURI(p));
   try {
     if (LOCAL) { await fs.mkdir(path.dirname(dest), { recursive: true }); await fs.writeFile(dest, ''); return; }
-    const r = await get(SRC + p);
+    const r = await httpGet(SRC + p);
     if (!r.ok) throw new Error(String(r.status));
     await fs.mkdir(path.dirname(dest), { recursive: true });
     await fs.writeFile(dest, r.body);
