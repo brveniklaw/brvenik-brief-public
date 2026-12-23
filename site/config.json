@@ -1,0 +1,53 @@
+{
+  "name": "Brvenik Brief",
+  "tagline": "The Pursuit of Truth",
+  "source": "https://brvenikbrief.com",
+  "nav": [
+    { "label": "Home", "href": "/" },
+    { "label": "Isabel’s Insight", "href": "/category/isabelsinsight/" },
+    { "label": "Technology", "href": "/category/technology/" },
+    { "label": "Law & Politics", "href": "/category/lawandpolitics/" },
+    { "label": "Education", "href": "/category/education/" },
+    { "label": "Trending", "href": "/category/trending/" },
+    { "label": "Economic Authorship", "href": "/category/economicauthorship/" }
+  ],
+  "social": [
+    { "name": "TikTok", "icon": "tiktok", "color": "#000000", "href": "https://www.tiktok.com/@thebrvenikbrief" },
+    { "name": "LinkedIn", "icon": "linkedin", "color": "#0a66c2", "href": "https://www.linkedin.com/in/isabel-brvenik-237b803a2" },
+    { "name": "X", "icon": "x", "color": "#000000", "href": "https://x.com/TheBrvenikBrief" },
+    { "name": "Facebook", "icon": "facebook", "color": "#1877f2", "href": "https://www.facebook.com/profile.php?id=61587851342015" },
+    { "name": "Instagram", "icon": "instagram", "color": "#e4405f", "href": "https://www.instagram.com/thebrvenikbrief/" },
+    { "name": "Threads", "icon": "threads", "color": "#e4405f", "href": "https://www.threads.com/@thebrvenikbrief" }
+  ],
+  "authors": {
+    "brveniklawaol-com": { "name": "Andrea Brvenik", "slug": "andrea-brvenik" },
+    "isabel": { "name": "Isabel Brvenik", "slug": "isabel" }
+  },
+  "textFixes": [
+    ["LoadBearing", "Load-Bearing"]
+  ],
+  "home": {
+    "slider": [
+      "economic-authorship-the-case-for-a-working-life-you-can-still-choose",
+      "ai-enabled-lawyers-and-firms-will-displace-those-that-do-not-adapt",
+      "beyond-the-bell-reshaping-what-school-looks-like",
+      "the-rebound-gen-zs-search-for-faith-tradition-and-something-solid"
+    ],
+    "sideCards": ["global-legislative-update", "shadow-ai-the-prompt-your-firm-never-saw"],
+    "editorsPick": [
+      "the-rebound-gen-zs-search-for-faith-tradition-and-something-solid",
+      "the-state-of-american-pride-on-our-250th-anniversary",
+      "scrolling-through-a-war"
+    ],
+    "technology": {
+      "left": ["why-voices-of-the-philosopher-is-a-must-have-tool-for-students-and-adults", "announcing-voices-across-history-engaging-americas-founders-in-the-age-of-ai"],
+      "center": ["ai-enabled-lawyers-and-firms-will-displace-those-that-do-not-adapt", "the-rip-current"],
+      "right": ["from-the-mustang-to-the-model-y", "how-cybercab-changes-the-transportation-model", "ai-enabled-lawyers-and-firms-will-displace-those-that-do-not-adapt", "why-voices-of-the-philosopher-is-a-must-have-tool-for-students-and-adults", "announcing-voices-across-history-engaging-americas-founders-in-the-age-of-ai"]
+    },
+    "ideas": {
+      "feature": "the-next-chapter-of-authorship",
+      "list": ["structural-human-authorship", "the-guardrail-is-authorship", "economic-authorship-the-case-for-a-working-life-you-can-still-choose", "who-writes-the-future-the-case-for-economic-authorship", "the-next-chapter-of-our-lives"]
+    },
+    "beyondCategory": "trending"
+  }
+}
