@@ -58,7 +58,8 @@ const screens = {
     const q = S.posts.filter((p) => p.status === 'review'), w = S.posts.filter((p) => p.status === 'writing');
     const week = S.posts.filter((p) => p.status === 'published' && Date.now() - new Date(p.published_at) < 7 * 864e5).length;
     const spend = S.posts.filter((p) => p.job?.cost && Date.now() - new Date(p.created_at) < 864e5).reduce((s, p) => s + p.job.cost, 0);
-    return `${cmdBar()}
+    const ai = S.settings.aiStatus;
+    return `${ai && !ai.ok ? `<div class="card" style="border-color:var(--bad)"><b>${h(ai.reason)}</b><p class="small muted">You can still write, edit, approve and publish stories yourself. Agents, voice commands and Ask the Brief start working again once this is fixed.</p></div>` : ''}${cmdBar()}
     ${!S.wpImportedAt ? `<div class="card"><h3>Bring in the stories from brvenikbrief.com</h3><p class="muted">The site shows the WordPress stories directly until they are copied into the newsroom. Copying takes a few seconds and changes nothing on WordPress.</p><button class="b primary" data-import>Copy the stories in</button></div>` : ''}
     <div class="grid"><div class="stat"><b>${q.length}</b><span>Waiting for your approval</span></div><div class="stat"><b>${w.length}</b><span>Being written now</span></div><div class="stat"><b>${week}</b><span>Published this week</span></div><div class="stat"><b>$${spend.toFixed(2)}</b><span>Agent cost, last 24 h (${S.jobsToday}/${S.settings.site.agentDailyLimit} stories)</span></div></div>
     <h2>Waiting for your approval</h2>${q.length ? q.slice(0, 6).map((p) => row(p)).join('') : '<div class="empty">Nothing is waiting. Assign a story by voice above, or on the Desks tab.</div>'}

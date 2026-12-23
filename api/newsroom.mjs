@@ -27,6 +27,13 @@ export async function GET(request) {
     waitUntil(runAgent(db, post.id));
     return json({ post: light(post) });
   }
+  if (process.env.VERCEL_ENV === 'preview' && u.searchParams.get('test') === 'upload') {
+    const sig = await db.call('signUpload', { name: 'test.svg', mime: 'image/svg+xml' });
+    const put = await fetch(sig.signedUrl, { method: 'PUT', headers: { 'content-type': 'image/svg+xml', 'x-upsert': 'false' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>' });
+    const file = await db.call('putFile', { path: 'covers/test.svg', mime: 'image/svg+xml', base64: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>').toString('base64') });
+    const a = await fetch(sig.publicUrl), b2 = await fetch(file.publicUrl);
+    return json({ signedPut: put.status, signedGet: a.status, putFileGet: b2.status, publicUrl: sig.publicUrl });
+  }
   if (process.env.VERCEL_ENV === 'preview' && u.searchParams.get('test') === 'retry') {
     const p = await db.call('getPost', { id: u.searchParams.get('id') });
     if (!p || p.status !== 'failed') return json({ error: 'not a failed story' }, 400);
@@ -73,6 +80,7 @@ export async function POST(request) {
       case 'feedback-status': await db.call('setFeedback', { id: b.id, status: b.status }); return json({ ok: true });
       case 'command': {
         const out = await command(db, { text: b.text, editor });
+        await db.call('setSetting', { key: 'aiStatus', value: { ok: true, at: new Date().toISOString() } });
         for (const id of out.jobs) waitUntil(runAgent(db, id));
         await db.call('log', { who: editor, what: `Command: “${String(b.text).slice(0, 200)}” → ${out.reply.slice(0, 200)}` });
         return json(out);
@@ -81,6 +89,7 @@ export async function POST(request) {
     }
   } catch (e) {
     console.error(b.action, e);
+    if (e?.aiAccess) await db.call('setSetting', { key: 'aiStatus', value: { ok: false, reason: e.message, at: new Date().toISOString() } }).catch(() => {});
     return json({ error: String(e?.message || e) }, 400);
   }
 }
