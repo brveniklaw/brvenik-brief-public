@@ -16,7 +16,9 @@ async function load() {
   const j = await r.json().catch(() => ({ error: 'The newsroom could not load (' + r.status + ').' }));
   if (j.error) { app.innerHTML = `<div class="empty">${h(j.error)}</div>`; return; }
   S = j; render(); schedule();
+  if (!S.wpImportedAt && !autoCopied) { autoCopied = true; const b = document.querySelector('[data-import]'); if (b) importWP(b); }
 }
+let autoCopied = false;
 function schedule() {
   clearTimeout(timer);
   const busy = S.posts.some((p) => p.status === 'writing');

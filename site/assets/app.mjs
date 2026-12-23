@@ -34,7 +34,24 @@ try {
     soft(all('pages', '&_embed=author,wp:featuredmedia')), soft(all('categories')), soft(all('tags')), soft(all('comments')),
   ]);
   if (!rawPosts.length) throw new Error('no posts');
-  const { files } = buildSite({ cfg, ICONS, rawPosts, rawPages, cats, tags, rawComments, localImages: false, scriptTag: false, NOINDEX: true });
+  // Stories written in the newsroom, merged in by category name.
+  let extra = {};
+  try {
+    const nr = await fetch('/__newsroom.json').then((r) => r.ok ? r.json() : null);
+    if (nr) {
+      const wpBySlug = new Map(cats.map((c) => [c.slug, c])), nrById = new Map(nr.cats.map((c) => [c.id, c]));
+      for (const c of nr.cats) if (!wpBySlug.has(c.slug)) { cats.push(c); wpBySlug.set(c.slug, c); }
+      const tagBySlug = new Map(tags.map((t) => [t.slug, t])), nrTag = new Map(nr.tags.map((t) => [t.id, t]));
+      for (const t of nr.tags) if (!tagBySlug.has(t.slug)) { tags.push(t); tagBySlug.set(t.slug, t); }
+      for (const p of nr.rawPosts) {
+        p.categories = p.categories.map((id) => wpBySlug.get(nrById.get(id)?.slug)?.id).filter(Boolean);
+        p.tags = p.tags.map((id) => tagBySlug.get(nrTag.get(id)?.slug)?.id).filter(Boolean);
+        if (!rawPosts.some((w) => w.slug === p.slug)) rawPosts.push(p);
+      }
+      extra = nr.extra;
+    }
+  } catch (e) { console.warn('newsroom stories not loaded', e); }
+  const { files } = buildSite({ cfg, ICONS, rawPosts, rawPages, cats, tags, rawComments, localImages: false, scriptTag: false, NOINDEX: true, extra });
   window.__BB_SEARCH = JSON.parse(files.get('search.json'));
   let p = decodeURI(location.pathname);
   if (!p.endsWith('/') && !/\.[a-z0-9]+$/i.test(p)) p += '/';

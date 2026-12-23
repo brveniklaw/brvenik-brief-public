@@ -21,6 +21,17 @@ export async function GET(request) {
     await db.call('log', { who: 'Newsroom', what: `Copied ${out.count} stories in from brvenikbrief.com` });
     return json(out);
   }
+  // Preview-only test hooks (team sign-in protected), used to exercise agents and commands.
+  if (process.env.VERCEL_ENV === 'preview' && u.searchParams.get('test') === 'assign') {
+    const post = await A.createAssignment(db, { desk: u.searchParams.get('desk'), topic: u.searchParams.get('topic'), notes: u.searchParams.get('notes') || '', editor: 'Claude (testing)' });
+    waitUntil(runAgent(db, post.id));
+    return json({ post: light(post) });
+  }
+  if (process.env.VERCEL_ENV === 'preview' && u.searchParams.get('test') === 'command') {
+    const out = await command(db, { text: u.searchParams.get('text') || '', editor: 'Claude (testing)' });
+    for (const id of out.jobs) waitUntil(runAgent(db, id));
+    return json(out);
+  }
   const [snap, activity, feedback, jobs] = await Promise.all([db.call('snapshot', {}), db.call('activity', { limit: 60 }), db.call('feedback'), db.call('countJobsToday')]);
   return json({ posts: snap.posts.map(light), settings: withDefaults(snap.settings), activity, feedback, jobsToday: jobs, ai: hasAI(), model: MODEL, wpImportedAt: snap.settings?.wp?.importedAt || null });
 }
