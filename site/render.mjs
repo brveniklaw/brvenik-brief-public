@@ -155,7 +155,7 @@ posts.forEach((p, i) => {
 ${cat ? `<a class="pill" href="/category/${cat.slug}/">${cat.name}</a>` : ''}<h1>${p.title}</h1>${meta(p)}
 <div class="entry">${p.content}</div>
 <div class="share"><a href="https://www.facebook.com/sharer/sharer.php?u=${share}" target="_blank" rel="noopener">Facebook</a><a href="https://x.com/intent/post?url=${share}&text=${st}" target="_blank" rel="noopener">X</a><a href="https://www.linkedin.com/sharing/share-offsite/?url=${share}" target="_blank" rel="noopener">LinkedIn</a><a href="mailto:?subject=${st}&body=${share}">Email</a><button data-copy="${SRC}${url(p)}">Copy Link</button></div>
-${p.tags.length ? `<div class="tags">In ${p.tags.map(t => `<a href="/tag/${t.slug}/">#${t.name}</a>`).join(' ')}</div>` : ''}
+${p.tags.length ? `<div class="tags">In ${p.tags.map(t => `<a href="/tag/${t.slug}/">#${String(t.name).replace(/^#/, '')}</a>`).join(' ')}</div>` : ''}
 ${pc.length ? `<section class="comments"><h2>${pc.length} ${pc.length === 1 ? 'Comment' : 'Comments'}</h2>${pc.map(c => `<div class="comment"><strong>${c.name}</strong> <span>${fmt(c.date)}</span>${c.html}</div>`).join('')}</section>` : ''}
 </article>
 <nav class="postnav">${prev ? `<a class="prev" href="${url(prev)}"><span>Previous post</span>${prev.title}</a>` : '<span></span>'}${next ? `<a class="next" href="${url(next)}"><span>Next post</span>${next.title}</a>` : '<span></span>'}</nav>
@@ -180,7 +180,7 @@ function archive(base, title, list, kind) {
   }
 }
 for (const c of cats) archive(`/category/${c.slug}/`, c.name, inCat(c.slug), 'Category');
-for (const t of tags) archive(`/tag/${t.slug}/`, '#' + t.name, posts.filter(p => p.tags.some(x => x.id === t.id)), 'Tag');
+for (const t of tags) archive(`/tag/${t.slug}/`, '#' + String(t.name).replace(/^#/, ''), posts.filter(p => p.tags.some(x => x.id === t.id)), 'Tag');
 const authors = new Map(); posts.forEach(p => authors.set(p.author.slug, p.author));
 for (const a of authors.values()) archive(`/author/${a.slug}/`, a.name, posts.filter(p => p.author.slug === a.slug), 'Author');
 const days = new Map(); posts.forEach(p => { const k = dayUrl(p.date); days.set(k, (days.get(k) || []).concat(p)); });

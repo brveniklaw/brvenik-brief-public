@@ -4,7 +4,7 @@
   if (t) {
     var now = new Date(), day = now.getDate();
     var sfx = (day % 10 === 1 && day !== 11) ? 'st' : (day % 10 === 2 && day !== 12) ? 'nd' : (day % 10 === 3 && day !== 13) ? 'rd' : 'th';
-    t.textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long' }) + ' ' + day + sfx + ', ' + now.getFullYear();
+    t.textContent = now.toLocaleDateString('en-US', { weekday: 'long' }) + ', ' + now.toLocaleDateString('en-US', { month: 'long' }) + ' ' + day + sfx + ', ' + now.getFullYear();
   }
   var open = function (id) { var m = d.getElementById(id); if (m) { m.hidden = false; var i = m.querySelector('input'); if (i) i.focus(); } };
   d.addEventListener('click', function (e) {
