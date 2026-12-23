@@ -9,22 +9,27 @@ try {
   const API = cfg.source.replace(/\/$/, '') + '/wp-json/wp/v2/';
   async function all(ep, q = '') {
     const key = 'bb:' + ep;
-    try { const c = JSON.parse(sessionStorage.getItem(key) || 'null'); if (c && Date.now() - c.t < 600000) return c.d; } catch (e) {}
+    try { const c = JSON.parse(localStorage.getItem(key) || 'null'); if (c && Date.now() - c.t < 600000) return c.d; } catch (e) {}
     let page = 1, out = [];
     for (;;) {
-      const r = await fetch(`${API}${ep}?per_page=100&page=${page}${q}`);
-      if (!r.ok) break;
+      let r;
+      for (let t = 0; t < 3; t++) {
+        try { r = await fetch(`${API}${ep}?per_page=100&page=${page}${q}`, { credentials: 'omit' }); if (r.ok) break; } catch (e) { r = null; }
+        await new Promise(ok => setTimeout(ok, 800 * (t + 1)));
+      }
+      if (!r || !r.ok) { if (page === 1 && ep === 'posts') throw new Error('posts request failed' + (r ? ' (' + r.status + ')' : '')); break; }
       out = out.concat(await r.json());
       const n = Number(r.headers.get('x-wp-totalpages') || 1);
       if (page >= n) break;
       page++;
     }
-    try { sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), d: out })); } catch (e) {}
+    try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), d: out })); } catch (e) {}
     return out;
   }
-  const [rawPosts, rawPages, cats, tags, rawComments] = await Promise.all([
-    all('posts', '&_embed=author,wp:featuredmedia'), all('pages', '&_embed=author,wp:featuredmedia'),
-    all('categories'), all('tags'), all('comments'),
+  const soft = (pr) => pr.catch(() => []);
+  const rawPosts = await all('posts', '&_embed=author,wp:featuredmedia');
+  const [rawPages, cats, tags, rawComments] = await Promise.all([
+    soft(all('pages', '&_embed=author,wp:featuredmedia')), soft(all('categories')), soft(all('tags')), soft(all('comments')),
   ]);
   if (!rawPosts.length) throw new Error('no posts');
   const { files } = buildSite({ cfg, ICONS, rawPosts, rawPages, cats, tags, rawComments, localImages: false, scriptTag: false, NOINDEX: true });
@@ -38,6 +43,6 @@ try {
   const s = document.createElement('script'); s.src = '/assets/site.js'; document.body.appendChild(s);
   if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
 } catch (e) {
-  say('The posts could not be loaded from brvenikbrief.com right now. Please refresh to try again.');
+  say('The posts could not be loaded from brvenikbrief.com right now. Please refresh to try again. (' + (e && e.message || e) + ')');
   console.error(e);
 }
