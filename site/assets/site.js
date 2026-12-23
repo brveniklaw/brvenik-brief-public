@@ -39,6 +39,7 @@
       var hits = idx.filter(function (p) { return (p.t + ' ' + p.c).toLowerCase().indexOf(v) > -1; }).slice(0, 12);
       out.innerHTML = hits.length ? hits.map(function (p) { return '<li><a href="' + p.u + '">' + p.t.replace(/</g, '&lt;') + '</a><br><small>' + p.d + '</small></li>'; }).join('') : '<li>No matches.</li>';
     };
+    if (!idx && window.__BB_SEARCH) idx = window.__BB_SEARCH;
     if (idx) return run();
     fetch('/search.json').then(function (r) { return r.json(); }).then(function (j) { idx = j; run(); });
   });
