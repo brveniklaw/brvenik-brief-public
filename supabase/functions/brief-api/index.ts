@@ -114,6 +114,55 @@ const ops: Record<string, (b: Body) => Promise<unknown>> = {
   },
 };
 
+// ---------- copy stories in from the WordPress site ----------
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", ndash: "–", mdash: "—" };
+const decode = (s: string) => String(s || "").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&([a-z]+);/gi, (m, n) => NAMED[n.toLowerCase()] ?? m);
+const text = (html: string) => decode(String(html || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+const AUTHORS: Record<string, { name: string; slug: string }> = { "brveniklawaol-com": { name: "Andrea Brvenik", slug: "andrea-brvenik" } };
+async function wpAll(base: string, ep: string, q = "") {
+  let out: any[] = [], page = 1;
+  for (;;) {
+    const r = await fetch(`${base}/wp-json/wp/v2/${ep}?per_page=100&page=${page}${q}`, { headers: { "user-agent": "Mozilla/5.0 (compatible; BrvenikBriefNewsroom/1.0)", accept: "application/json" } });
+    if (!r.ok) { if (page === 1 && ep === "posts") throw new Error(`WordPress answered ${r.status}`); break; }
+    out = out.concat(await r.json());
+    if (page >= Number(r.headers.get("x-wp-totalpages") || 1)) break;
+    page++;
+  }
+  return out;
+}
+const sizes = (m: any) => Object.fromEntries(Object.entries(m?.media_details?.sizes || {}).map(([k, v]: any) => [k, { source_url: v.source_url }]));
+ops.importWordpress = async (b) => {
+  const base = String(b.source || "https://brvenikbrief.com").replace(/\/$/, "");
+  const soft = (p: Promise<any[]>) => p.catch(() => []);
+  const [posts, pages, cats, tags, comments] = await Promise.all([wpAll(base, "posts", "&_embed=author,wp:featuredmedia"), soft(wpAll(base, "pages", "&_embed=author,wp:featuredmedia")), soft(wpAll(base, "categories")), soft(wpAll(base, "tags")), soft(wpAll(base, "comments"))]);
+  const catById = new Map(cats.map((c: any) => [c.id, c])), tagById = new Map(tags.map((t: any) => [t.id, t]));
+  const rows = posts.filter((p: any) => p.status === "publish").map((p: any) => {
+    const a = p._embedded?.author?.[0] || {};
+    const fm = p._embedded?.["wp:featuredmedia"]?.[0];
+    const slugs = (p.categories || []).map((id: number) => (catById.get(id) as any)?.slug).filter(Boolean);
+    const main = slugs.find((s: string) => !["uncategorized", "featured"].includes(s)) || slugs[0] || "uncategorized";
+    const author = AUTHORS[a.slug] || (a.name && !String(a.name).includes("@") ? { name: a.name, slug: a.slug } : { name: "Andrea Brvenik", slug: "andrea-brvenik" });
+    return { id: "wp" + p.id, kind: "imported", status: "published", slug: p.slug, title: text(p.title?.rendered), dek: text(p.excerpt?.rendered).replace(/\s*\[…\]$/, ""),
+      body_html: p.content?.rendered || "", category: main, tags: (p.tags || []).map((id: number) => decode((tagById.get(id) as any)?.name || "")).filter(Boolean),
+      image: fm?.source_url ? { url: fm.source_url, alt: fm.alt_text || "", sizes: sizes(fm) } : null,
+      author: { ...author, kind: "human" }, raw: { wp_id: p.id, extraCats: slugs.filter((s: string) => s !== main) },
+      published_at: p.date_gmt ? p.date_gmt + "Z" : p.date, created_at: p.date_gmt ? p.date_gmt + "Z" : p.date,
+      ledger: [{ who: author.name, what: "wrote this story" }] };
+  });
+  for (const post of rows) {
+    const [old] = await sql`select status, featured, title, body_html, updated_at, created_at from brief.posts where id = ${post.id}`;
+    // Keep newsroom edits and decisions on stories already copied in.
+    if (old) { await sql`update brief.posts set raw = ${sql.json(post.raw)} where id = ${post.id}`; continue; }
+    await ops.savePost({ post });
+  }
+  const wp = { cats: cats.map((c: any) => ({ id: c.id, slug: c.slug, name: decode(c.name), parent: c.parent, count: c.count })), tags: tags.map((t: any) => ({ id: t.id, slug: t.slug, name: decode(t.name) })),
+    pages: pages.map((p: any) => ({ slug: p.slug, title: { rendered: p.title?.rendered || "" }, content: { rendered: p.content?.rendered || "" }, _embedded: p._embedded?.["wp:featuredmedia"] ? { "wp:featuredmedia": p._embedded["wp:featuredmedia"].map((m: any) => ({ source_url: m.source_url, alt_text: m.alt_text, media_details: { sizes: sizes(m) } })) } : {} })),
+    comments: comments.map((c: any) => ({ post: c.post, author_name: c.author_name, date: c.date, content: { rendered: c.content?.rendered || "" } })),
+    importedAt: new Date().toISOString() };
+  await ops.setSetting({ key: "wp", value: wp });
+  return { count: rows.length, pages: pages.length, cats: cats.length, comments: comments.length };
+};
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Not found", { status: 404 });
   if (!(await authorized(req))) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });

@@ -14,6 +14,13 @@ const light = (p) => { const { raw, ...rest } = p; return rest; };
 export async function GET(request) {
   if (!newsroomAllowed(request)) return json({ error: 'The newsroom is only open on the protected team address.' }, 403);
   const db = dataClient(request);
+  const u = new URL(request.url);
+  if (u.searchParams.get('copy') === 'wordpress') {
+    // Copy the stories in on the server side (the data service reads WordPress itself).
+    const out = await db.call('importWordpress', { source: 'https://brvenikbrief.com' });
+    await db.call('log', { who: 'Newsroom', what: `Copied ${out.count} stories in from brvenikbrief.com` });
+    return json(out);
+  }
   const [snap, activity, feedback, jobs] = await Promise.all([db.call('snapshot', {}), db.call('activity', { limit: 60 }), db.call('feedback'), db.call('countJobsToday')]);
   return json({ posts: snap.posts.map(light), settings: withDefaults(snap.settings), activity, feedback, jobsToday: jobs, ai: hasAI(), model: MODEL, wpImportedAt: snap.settings?.wp?.importedAt || null });
 }
