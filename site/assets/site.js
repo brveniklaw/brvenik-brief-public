@@ -30,6 +30,51 @@
       el.textContent = 'Copied';
     }
   });
+  // Report an error
+  d.addEventListener('click', function (e) {
+    var c = e.target.closest('[data-correction]');
+    if (c) { e.preventDefault(); open('correction'); }
+    var L = e.target.closest('[data-listen]');
+    if (L) {
+      var ss = window.speechSynthesis;
+      if (!ss) { L.textContent = 'Audio not available'; return; }
+      if (ss.speaking) { ss.cancel(); L.textContent = '▶ Listen'; return; }
+      var art = L.closest('.single');
+      var text = [art.querySelector('h1'), art.querySelector('.dek'), art.querySelector('.keypoints'), art.querySelector('.entry')]
+        .filter(Boolean).map(function (n) { return n.innerText; }).join('. ');
+      var chunks = text.match(/[^.!?]+[.!?]+|\S[^.!?]*$/g) || [text], k = 0;
+      var next = function () {
+        if (k >= chunks.length) { L.textContent = '▶ Listen'; return; }
+        var u = new SpeechSynthesisUtterance(chunks[k++]); u.rate = 1; u.onend = next; ss.speak(u);
+      };
+      L.textContent = '■ Stop'; next();
+    }
+    var A = e.target.closest('[data-ask]');
+    if (A && A.tagName === 'BUTTON') {
+      var box = d.getElementById('answer'), qq = d.getElementById('q').value.trim();
+      if (qq.length < 4) { box.textContent = 'Type a question first, then press Ask the Brief.'; return; }
+      box.textContent = 'Looking through the Brief…'; A.disabled = true;
+      fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q: qq }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.error) { box.textContent = j.error; return; }
+          box.innerHTML = '<p></p>' + (j.links && j.links.length ? '<p class="small">From: ' + j.links.map(function (l) { return '<a href="' + l.url + '">' + l.title.replace(/</g, '&lt;') + '</a>'; }).join(' · ') + '</p>' : '');
+          box.firstChild.textContent = j.answer;
+        })
+        .catch(function () { box.textContent = 'Ask the Brief is not available right now.'; })
+        .then(function () { A.disabled = false; });
+    }
+  });
+  var cf = d.getElementById('correction-form');
+  if (cf) cf.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var st = d.getElementById('correction-status'), art = d.querySelector('.single[data-slug]');
+    st.textContent = 'Sending…';
+    fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: art ? art.getAttribute('data-slug') : location.pathname, message: cf.message.value, contact: cf.contact.value }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { st.textContent = j.error || 'Thank you. The editor will look at it.'; if (!j.error) cf.reset(); })
+      .catch(function () { st.textContent = 'That did not send. Please try again.'; });
+  });
   d.addEventListener('keydown', function (e) { if (e.key === 'Escape') d.querySelectorAll('.modal').forEach(function (m) { m.hidden = true; }); });
   var q = d.getElementById('q'), out = d.getElementById('results'), idx = null;
   if (q) q.addEventListener('input', function () {

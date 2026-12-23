@@ -1,6 +1,6 @@
 // Turns WordPress API data into the Brief's pages. Shared by the build (Node)
 // and the live preview (browser), so both draw the same site.
-export function buildSite({ cfg, ICONS, rawPosts, rawPages = [], cats = [], tags = [], rawComments = [], homeHtml = '', NOINDEX = true, localImages = true, scriptTag = true }) {
+export function buildSite({ cfg, ICONS, rawPosts, rawPages = [], cats = [], tags = [], rawComments = [], homeHtml = '', NOINDEX = true, localImages = true, scriptTag = true, extra = {} }) {
 const SRC = cfg.source.replace(/\/$/, '');
 // ---------- normalise ----------
 const uploadRe = /https?:\/\/(?:www\.)?brvenikbrief\.com(\/wp-content\/uploads\/[^"'\s)<>,]+)/g;
@@ -48,7 +48,7 @@ const posts = rawPosts.filter(p => p.status === undefined || p.status === 'publi
   content: fixText(localise(stripShare(p.content?.rendered || ''))),
   cats: (p.categories || []).map(id => catById.get(id)).filter(Boolean),
   tags: (p.tags || []).map(id => tagById.get(id)).filter(Boolean),
-  author: author(p), img: featured(p),
+  author: author(p), img: featured(p), bb: p.bb || null,
 })).sort((a, b) => b.date - a.date);
 const pages = rawPages.map(p => ({ slug: p.slug, title: fixText(p.title?.rendered || ''), content: fixText(localise(stripShare(p.content?.rendered || ''))), img: featured(p) }));
 const bySlug = new Map(posts.map(p => [p.slug, p]));
@@ -84,8 +84,21 @@ const imgTag = (p, size = 'medium', cls = '') => p.img ? `<img class="${cls}" sr
 function card(p, opts = {}) {
   const { size = 'medium', ex = false, overlay = false, h = 'h3', cls = '' } = opts;
   if (overlay) return `<article class="card overlay ${cls}"><a class="thumb" href="${url(p)}">${imgTag(p, size)}</a><div class="body">${opts.cat && primaryCat(p) ? `<a class="pill" href="/category/${primaryCat(p).slug}/">${primaryCat(p).name}</a>` : ''}<${h}><a href="${url(p)}">${p.title}</a></${h}>${meta(p)}${ex ? `<p>${excerpt(p, 24)}</p>` : ''}</div></article>`;
-  return `<article class="card ${cls}">${opts.noimg ? '' : `<a class="thumb" href="${url(p)}">${imgTag(p, size)}</a>`}<div class="body"><${h}><a href="${url(p)}">${p.title}</a></${h}>${meta(p)}${ex ? `<p>${excerpt(p)}</p>` : ''}</div></article>`;
+  return `<article class="card ${cls}">${opts.noimg ? '' : `<a class="thumb" href="${url(p)}">${imgTag(p, size)}</a>`}<div class="body">${opts.badge ? originBadge(p) : ''}<${h}><a href="${url(p)}">${p.title}</a></${h}>${meta(p)}${ex ? `<p>${excerpt(p)}</p>` : ''}</div></article>`;
 }
+const promos = (extra.promos || []).filter(x => x.active);
+const site = extra.site || {};
+const promoFor = (slot, i = 0, pick) => {
+  const list = promos.filter(x => !x.slots || x.slots.includes(slot));
+  if (!list.length) return null;
+  return (pick && list.find(x => x.id === pick)) || list[i % list.length];
+};
+const promoCard = (x, cls = '') => `<aside class="promo ${cls}" style="--pc:${attr(x.color || '#111')}"><span class="promo-label">From the IntexiaU network</span><h3><a href="${attr(x.url)}" target="_blank" rel="noopener">${x.name}</a></h3><p>${x.blurb || ''}</p><a class="promo-cta" href="${attr(x.url)}" target="_blank" rel="noopener">${x.cta || 'Learn more'} →</a></aside>`;
+const originBadge = (p) => {
+  if (!p.bb || p.bb.origin === 'human') return '';
+  const d = p.bb.desk;
+  return `<span class="origin" title="Drafted by an AI desk, checked against sources and approved by a human editor">AI desk${d ? ' · ' + d.name.replace(/ \(editor only\)$/, '') : ''} · Editor approved</span>`;
+};
 const section = (title, inner, cls = '') => `<section class="block ${cls}"><header class="block-head"><h2>${title}</h2></header>${inner}</section>`;
 
 function subscribeForm() {
@@ -98,6 +111,16 @@ function subscribeForm() {
   return `<p><a class="btn-red" href="http://eepurl.com/4Xl7ZEO1DW" target="_blank" rel="noopener">Open the signup form</a></p>`;
 }
 
+const navItems = (() => {
+  const items = [...cfg.nav];
+  const have = new Set(items.map(n => n.href));
+  for (const d of extra.desks || []) {
+    const href = `/category/${d.category}/`;
+    if (have.has(href) || !inCat(d.category).length || d.nav === false) continue;
+    items.push({ label: d.categoryName || d.name, href }); have.add(href);
+  }
+  return items;
+})();
 function layout({ title, desc = cfg.tagline, body, active = '/' }) {
   const t = title ? `${plain(title)} – ${cfg.name}` : `${cfg.name} – ${cfg.tagline}`;
   const ticker = posts.slice(0, 10).map(p => `<a href="${url(p)}">${p.title}</a>`).join('');
@@ -107,18 +130,21 @@ function layout({ title, desc = cfg.tagline, body, active = '/' }) {
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Oswald:wght@400;500;700&family=PT+Serif:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/style.css"><script>try{if(localStorage.getItem('bb-dark')==='1')document.documentElement.classList.add('dark')}catch(e){}</script></head>
-<body><a class="skip" href="#content">Skip to the content</a>
+<body data-ask="${site.askEnabled ? 1 : 0}"><a class="skip" href="#content">Skip to the content</a>
 <header class="site-header"><div class="wrap topbar"><div class="today" id="today"></div>${socials()}</div>
 <div class="wrap brand"><div class="logo"><a href="/">${cfg.name}</a></div><div class="tagline">${cfg.tagline}</div></div>
-<div class="wrap navrow"><button class="menu-btn" aria-label="Menu" data-menu>☰</button><nav aria-label="Horizontal"><ul>${cfg.nav.map(n => `<li><a class="${n.href === active ? 'on' : ''}" href="${n.href}">${n.label}</a></li>`).join('')}</ul></nav>
+<div class="wrap navrow"><button class="menu-btn" aria-label="Menu" data-menu>☰</button><nav aria-label="Horizontal"><ul>${navItems.map(n => `<li><a class="${n.href === active ? 'on' : ''}" href="${n.href}">${n.label}</a></li>`).join('')}</ul></nav>
 <div class="tools"><button class="mode" aria-label="Switch color mode" data-mode><span></span></button><button class="icon-btn" aria-label="Search" data-search><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" fill="none"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2"/></svg></button>
 <button class="btn-red" data-subscribe><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M2 5h20v14H2z" opacity=".0"/><path fill="currentColor" d="M2 6l10 7 10-7v12H2zM2 5h20L12 12z"/></svg> Subscribe</button></div></div></header>
 <div class="wrap ticker"><span class="label">Top Stories ⚡</span><div class="track"><div class="run">${ticker}${ticker}</div></div></div>
+${site.breaking && site.breaking.on && site.breaking.text ? `<div class="wrap breaking"><strong>Breaking</strong> ${site.breaking.url ? `<a href="${attr(site.breaking.url)}">${plain(site.breaking.text)}</a>` : plain(site.breaking.text)}</div>` : ''}
 <main id="content" class="wrap">${body}</main>
 <footer class="site-footer"><div class="wrap">${beyond.length ? section('Beyond The Headlines', `<div class="grid-2">${beyond.map(p => card(p, { overlay: true, ex: true, cat: true })).join('')}</div><div class="center"><a class="btn-red" href="/category/${cfg.home.beyondCategory}/">Discover More →</a></div>`) : ''}
+<p class="made"><a href="/how-the-brief-is-made/">How the Brief is made</a>: AI desks draft, a human editor approves. <a href="#" data-correction>Report an error</a></p>
 <div class="bottom"><p>Copyright © ${new Date().getUTCFullYear()} <a href="/">${cfg.name}.</a> All rights reserved.</p>${socials()}</div></div></footer>
 <div class="modal" id="subscribe" hidden><div class="panel"><button class="close" data-close aria-label="Close">×</button><h2>Join Our Membership</h2>${subscribeForm()}</div></div>
-<div class="modal" id="search" hidden><div class="panel"><button class="close" data-close aria-label="Close">×</button><label class="sr" for="q">Search for:</label><input id="q" type="search" placeholder="Search the Brief…" autocomplete="off"><ul id="results"></ul></div></div>
+<div class="modal" id="correction" hidden><div class="panel"><button class="close" data-close aria-label="Close">×</button><h2>Report an error</h2><p class="small">Tell the editor what looks wrong. Every report is read, and corrections are noted on the story.</p><form id="correction-form"><label>What is wrong?<textarea name="message" required rows="4"></textarea></label><label>Your email (optional, if you want a reply)<input type="email" name="contact"></label><button class="btn-red" type="submit">Send to the editor</button><p class="small" id="correction-status" aria-live="polite"></p></form></div></div>
+<div class="modal" id="search" hidden><div class="panel"><button class="close" data-close aria-label="Close">×</button><label class="sr" for="q">Search for:</label><input id="q" type="search" placeholder="Search the Brief…" autocomplete="off">${site.askEnabled ? '<button class="ask-btn" data-ask type="button">Ask the Brief</button><div id="answer" aria-live="polite"></div>' : ''}<ul id="results"></ul></div></div>
 ${scriptTag ? '<script src="/assets/site.js" defer></script>' : ''}</body></html>`;
 }
 
@@ -129,7 +155,8 @@ const put = (p, html) => files.set(p.replace(/^\//, '') + (p.endsWith('/') ? 'in
 // Home
 {
   const H = cfg.home;
-  const slides = pickList(H.slider).length ? pickList(H.slider) : posts.slice(0, 4);
+  const feat = posts.filter(p => p.bb && p.bb.featured);
+  const slides = [...new Set([...feat, ...(pickList(H.slider).length ? pickList(H.slider) : posts.slice(0, 4))])].slice(0, 5);
   const side = pickList(H.sideCards).length ? pickList(H.sideCards) : posts.slice(4, 6);
   const picks = pickList(H.editorsPick).length ? pickList(H.editorsPick) : posts.slice(0, 3);
   const tL = pickList(H.technology.left), tC = pickList(H.technology.center), tR = pickList(H.technology.right);
@@ -139,8 +166,26 @@ const put = (p, html) => files.set(p.replace(/^\//, '') + (p.endsWith('/') ? 'in
 ${section("Editor's Pick", `<div class="picks">${picks.map((p, i) => card(p, { ex: true, noimg: i > 0, cls: i ? '' : 'pick-main' })).join('')}</div>`)}
 <div class="tech-row">${section('Technology', `<div class="tech"><div class="tech-left">${tL.map(p => card(p, { size: 'thumb', cls: 'mini' })).join('')}</div><div class="tech-center">${tC.map(p => card(p, { overlay: true, h: 'h2' })).join('')}</div></div>`, 'tech-block')}
 <aside class="tabs-block"><div class="tabs"><a class="on">All</a></div>${tR.map(p => card(p, { size: 'thumb', cls: 'mini' })).join('')}</aside></div>
+${section('Latest from the Newsroom', `<div class="grid-3 latest">${posts.slice(0, 6).map(p => card(p, { size: 'medium', ex: true, badge: true })).join('')}</div>`)}
+${promos.filter(x => !x.slots || x.slots.includes('home')).length ? section('From the IntexiaU Network', `<div class="promo-grid">${promos.filter(x => !x.slots || x.slots.includes('home')).slice(0, 6).map(x => promoCard(x)).join('')}</div>`, 'network') : ''}
 ${section('Ideas and Innovation', `<div class="ideas">${card(ideaF, { overlay: true, ex: true, h: 'h2', size: 'full', cls: 'big' })}<div class="ideas-list">${ideaL.map(p => `<h3><a href="${url(p)}">${p.title}</a></h3>`).join('')}</div></div>`)}`;
   put('/', layout({ body }));
+}
+
+function videoEmbed(v) {
+  if (!v || !v.url) return '';
+  const u = String(v.url);
+  let m = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+  if (m) return `<figure class="video"><iframe src="https://www.youtube-nocookie.com/embed/${m[1]}" title="${attr(v.caption || 'Video')}" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe>${v.caption ? `<figcaption>${plain(v.caption)}</figcaption>` : ''}</figure>`;
+  m = u.match(/vimeo\.com\/(\d+)/);
+  if (m) return `<figure class="video"><iframe src="https://player.vimeo.com/video/${m[1]}" title="${attr(v.caption || 'Video')}" allowfullscreen loading="lazy"></iframe>${v.caption ? `<figcaption>${plain(v.caption)}</figcaption>` : ''}</figure>`;
+  if (/^https:\/\//.test(u)) return `<figure class="video"><video src="${attr(u)}" controls preload="metadata" playsinline></video>${v.caption ? `<figcaption>${plain(v.caption)}</figcaption>` : ''}</figure>`;
+  return '';
+}
+function ledgerBox(p) {
+  const steps = p.bb && p.bb.ledger && p.bb.ledger.length ? p.bb.ledger : [{ who: p.author.name, what: 'Wrote this story' }];
+  const q = p.bb && p.bb.quality;
+  return `<details class="ledger"><summary>How this story was made</summary><ol>${steps.map(s => `<li><strong>${plain(s.who)}</strong> ${plain(s.what)}${s.at ? ` <time>${fmt(new Date(s.at))}</time>` : ''}</li>`).join('')}</ol>${q && q.score != null ? `<p class="small">Source check score: ${Number(q.score)} out of 100.${q.note ? ' ' + plain(q.note) : ''}</p>` : ''}<p class="small"><a href="/how-the-brief-is-made/">Our standards</a> · <a href="#" data-correction>Report an error</a></p></details>`;
 }
 
 // Articles
@@ -151,9 +196,15 @@ posts.forEach((p, i) => {
   const pc = comments.filter(c => c.post === p.id);
   const share = encodeURIComponent(`${SRC}${url(p)}`), st = encodeURIComponent(plain(p.title));
   const body = `<nav class="crumbs" aria-label="Breadcrumbs"><a href="/">Home</a>${cat ? `<a href="/category/${cat.slug}/">${cat.name}</a>` : ''}<a href="${url(p)}">${p.title}</a></nav>
-<article class="single">${p.img ? `<figure class="hero-img"><img src="${p.img.full}" alt="${attr(p.img.alt || p.title)}"></figure>` : ''}
-${cat ? `<a class="pill" href="/category/${cat.slug}/">${cat.name}</a>` : ''}<h1>${p.title}</h1>${meta(p)}
+<article class="single" data-slug="${p.slug}">${p.img ? `<figure class="hero-img"><img src="${p.img.full}" alt="${attr(p.img.alt || p.title)}"></figure>` : ''}
+${cat ? `<a class="pill" href="/category/${cat.slug}/">${cat.name}</a>` : ''}<h1>${p.title}</h1>${p.bb && p.bb.origin !== 'human' && plain(p.excerpt) ? `<p class="dek">${plain(p.excerpt)}</p>` : ''}${meta(p)}
+<div class="article-tools">${originBadge(p)}<button class="listen" data-listen type="button" aria-label="Listen to this story">▶ Listen</button></div>
+${p.bb && p.bb.keyPoints && p.bb.keyPoints.length ? `<section class="keypoints"><h2>The short version</h2><ul>${p.bb.keyPoints.map(k => `<li>${plain(k)}</li>`).join('')}</ul>${p.bb.why ? `<p class="why"><strong>Why it matters:</strong> ${plain(p.bb.why)}</p>` : ''}</section>` : ''}
+${videoEmbed(p.bb && p.bb.video)}
 <div class="entry">${p.content}</div>
+${p.bb && p.bb.sources && p.bb.sources.length ? `<section class="sources"><h2>Sources</h2><ol>${p.bb.sources.map(x => `<li><a href="${attr(x.url)}" target="_blank" rel="noopener nofollow">${plain(x.title || x.url)}</a>${x.publisher ? ` <span>${plain(x.publisher)}</span>` : ''}</li>`).join('')}</ol></section>` : ''}
+${ledgerBox(p)}
+${(() => { const x = promoFor('article', i, p.bb && p.bb.promoId); return x ? promoCard(x, 'in-article') : ''; })()}
 <div class="share"><a href="https://www.facebook.com/sharer/sharer.php?u=${share}" target="_blank" rel="noopener">Facebook</a><a href="https://x.com/intent/post?url=${share}&text=${st}" target="_blank" rel="noopener">X</a><a href="https://www.linkedin.com/sharing/share-offsite/?url=${share}" target="_blank" rel="noopener">LinkedIn</a><a href="mailto:?subject=${st}&body=${share}">Email</a><button data-copy="${SRC}${url(p)}">Copy Link</button></div>
 ${p.tags.length ? `<div class="tags">In ${p.tags.map(t => `<a href="/tag/${t.slug}/">#${String(t.name).replace(/^#/, '')}</a>`).join(' ')}</div>` : ''}
 ${pc.length ? `<section class="comments"><h2>${pc.length} ${pc.length === 1 ? 'Comment' : 'Comments'}</h2>${pc.map(c => `<div class="comment"><strong>${c.name}</strong> <span>${fmt(c.date)}</span>${c.html}</div>`).join('')}</section>` : ''}
@@ -167,6 +218,17 @@ ${section('More Stories', `<div class="grid-3">${more.map(x => card(x, { size: '
 for (const pg of pages) {
   if (bySlug.has(pg.slug)) continue;
   put(`/${pg.slug}/`, layout({ title: pg.title, body: `<article class="single"><h1>${pg.title}</h1><div class="entry">${pg.content}</div></article>` }));
+}
+
+// How the Brief is made
+if (!bySlug.has('how-the-brief-is-made')) {
+  const desks = (extra.desks || []).filter(d => d.mode !== 'off');
+  put('/how-the-brief-is-made/', layout({ title: 'How the Brief is made', body: `<article class="single"><h1>How the Brief is made</h1><div class="entry">
+<p>The Brvenik Brief is an AI-native newsroom with human editors. AI desks research and draft stories on their beats. A human editor reads each one and decides whether it runs.</p>
+<h2>Our desks</h2><ul>${desks.map(d => `<li><strong>${d.name}</strong>: ${plain(d.beat)}${d.mode === 'auto' ? ' (routine updates on this desk can publish once they pass the source check)' : ''}</li>`).join('')}</ul>
+<h2>Our standards</h2><p>${plain(site.standards || '')}</p>
+<h2>Labels</h2><p>Stories drafted by an AI desk carry an “AI desk” label and a “How this story was made” box that lists each step, who took it, and the sources used. Essays and reporting by people carry their names.</p>
+<h2>Corrections</h2><p>If something looks wrong, use “Report an error” at the bottom of any page. The editor reads every report.</p></div></article>` }));
 }
 
 // Archives

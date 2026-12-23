@@ -1,11 +1,13 @@
 {
   "name": "brvenik-brief",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "The Brvenik Brief as a static site, rebuilt from brvenikbrief.com",
-  "scripts": {
-    "build": "node scripts/build.mjs"
-  },
-  "engines": { "node": "24.x" }
+  "scripts": { "build": "node scripts/build.mjs" },
+  "engines": { "node": "24.x" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@vercel/functions": "^4.0.8",
+    "@vercel/oidc": "^6.0.8"
+  }
 }

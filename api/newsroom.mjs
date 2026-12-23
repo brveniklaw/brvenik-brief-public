@@ -1,0 +1,61 @@
+// The newsroom's server side: stories, approvals, desks, promotions, agents and commands.
+// Only reachable on Vercel's protected addresses (team sign-in).
+import { waitUntil } from '@vercel/functions';
+import { dataClient } from '../lib/data.mjs';
+import { json, newsroomAllowed } from '../lib/http.mjs';
+import { withDefaults } from '../lib/defaults.mjs';
+import { runAgent } from '../lib/agent.mjs';
+import { command } from '../lib/command.mjs';
+import { hasAI, MODEL } from '../lib/claude.mjs';
+import * as A from '../lib/actions.mjs';
+
+const light = (p) => { const { raw, ...rest } = p; return rest; };
+
+export async function GET(request) {
+  if (!newsroomAllowed(request)) return json({ error: 'The newsroom is only open on the protected team address.' }, 403);
+  const db = dataClient(request);
+  const [snap, activity, feedback, jobs] = await Promise.all([db.call('snapshot', {}), db.call('activity', { limit: 60 }), db.call('feedback'), db.call('countJobsToday')]);
+  return json({ posts: snap.posts.map(light), settings: withDefaults(snap.settings), activity, feedback, jobsToday: jobs, ai: hasAI(), model: MODEL, wpImportedAt: snap.settings?.wp?.importedAt || null });
+}
+
+export async function POST(request) {
+  if (!newsroomAllowed(request)) return json({ error: 'The newsroom is only open on the protected team address.' }, 403);
+  let b; try { b = await request.json(); } catch { return json({ error: 'Bad request' }, 400); }
+  const db = dataClient(request);
+  const editor = String(b.editor || 'Editor').slice(0, 80);
+  try {
+    switch (b.action) {
+      case 'assign': {
+        const post = await A.createAssignment(db, { desk: b.desk, topic: b.topic, notes: b.notes, editor, video: b.video || null });
+        waitUntil(runAgent(db, post.id));
+        return json({ post: light(post) });
+      }
+      case 'retry': {
+        const p = await db.call('getPost', { id: b.id });
+        if (!p || p.status !== 'failed') throw new Error('Only a story that failed can be retried.');
+        await db.call('patchPost', { id: p.id, fields: { status: 'writing', job: { ...p.job, stage: 'queued', error: null } } });
+        waitUntil(runAgent(db, p.id));
+        return json({ ok: true });
+      }
+      case 'status': return json({ post: light(await A.setStatus(db, { id: b.id, status: b.status, editor })) });
+      case 'save': return json({ post: light(await A.savePost(db, { post: b.post, editor })) });
+      case 'delete': await db.call('deletePost', { id: b.id }); await db.call('log', { who: editor, what: `Deleted a draft (${b.id})` }); return json({ ok: true });
+      case 'setting': return json({ value: await A.saveSetting(db, { key: b.key, value: b.value, editor }) });
+      case 'desk-mode': return json({ desk: await A.setDeskMode(db, { desk: b.desk, mode: b.mode, editor }) });
+      case 'add-desk': return json({ desk: await A.addDesk(db, { ...b.desk, editor }) });
+      case 'import': return json({ count: await A.importWordPress(db, { data: b.data, editor }) });
+      case 'upload': return json(await db.call('signUpload', { name: b.name, mime: b.mime }));
+      case 'feedback-status': await db.call('setFeedback', { id: b.id, status: b.status }); return json({ ok: true });
+      case 'command': {
+        const out = await command(db, { text: b.text, editor });
+        for (const id of out.jobs) waitUntil(runAgent(db, id));
+        await db.call('log', { who: editor, what: `Command: “${String(b.text).slice(0, 200)}” → ${out.reply.slice(0, 200)}` });
+        return json(out);
+      }
+      default: return json({ error: 'Unknown action' }, 400);
+    }
+  } catch (e) {
+    console.error(b.action, e);
+    return json({ error: String(e?.message || e) }, 400);
+  }
+}

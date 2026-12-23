@@ -1,14 +1,17 @@
 {
   "framework": null,
-  "installCommand": "echo no-install",
+  "installCommand": "npm install --no-audit --no-fund",
   "buildCommand": "node scripts/build.mjs",
   "outputDirectory": "dist",
   "trailingSlash": true,
   "cleanUrls": false,
+  "functions": {
+    "api/*.mjs": { "maxDuration": 300, "includeFiles": "{site,lib}/**" }
+  },
+  "headers": [
+    { "source": "/newsroom/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }, { "key": "Cache-Control", "value": "no-store" }] }
+  ],
   "rewrites": [
-    {
-      "source": "/((?!assets/).*)",
-      "destination": "/index.html"
-    }
+    { "source": "/:path((?!assets/|newsroom/|api/).*)", "destination": "/api/page?p=:path" }
   ]
 }
