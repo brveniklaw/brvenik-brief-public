@@ -1,5 +1,7 @@
 // Live preview: draws the Brief in the reader's browser from the WordPress API.
 // Used only when the build could not read WordPress itself.
+// bb_origin keeps each preview address's requests apart in the host's page cache,
+// which otherwise replays another address's permission header.
 import { buildSite } from './render.mjs';
 
 const box = document.getElementById('bb-status');
@@ -14,7 +16,7 @@ try {
     for (;;) {
       let r;
       for (let t = 0; t < 3; t++) {
-        try { r = await fetch(`${API}${ep}?per_page=100&page=${page}${q}`, { credentials: 'omit' }); if (r.ok) break; } catch (e) { r = null; }
+        try { r = await fetch(`${API}${ep}?per_page=100&page=${page}${q}&bb_origin=${encodeURIComponent(location.host)}`, { credentials: 'omit' }); if (r.ok) break; } catch (e) { r = null; }
         await new Promise(ok => setTimeout(ok, 800 * (t + 1)));
       }
       if (!r || !r.ok) { if (page === 1 && ep === 'posts') throw new Error('posts request failed' + (r ? ' (' + r.status + ')' : '')); break; }
