@@ -5,6 +5,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import https from 'node:https';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'dist');
@@ -14,6 +15,25 @@ const SRC = cfg.source.replace(/\/$/, '');
 const LOCAL = process.env.BRIEF_CONTENT_DIR;
 const NOINDEX = process.env.BRIEF_INDEXABLE !== '1';
 const UA = 'Mozilla/5.0 (compatible; brief-build/1.0)';
+// HTTP/1.1 requests with retries (the WordPress host rejects some HTTP/2 streams).
+function get(u, tries = 4) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(u, { headers: { 'User-Agent': UA, 'Accept': '*/*' }, timeout: 30000 }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume(); return resolve(get(new URL(res.headers.location, u).href, tries));
+      }
+      const chunks = []; res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ ok: res.statusCode < 300, status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+  }).catch(async (e) => {
+    if (tries <= 1) throw e;
+    await new Promise(r => setTimeout(r, 1500));
+    return get(u, tries - 1);
+  });
+}
 
 // ---------- fetch content ----------
 async function api(endpoint, query = '') {
@@ -22,10 +42,10 @@ async function api(endpoint, query = '') {
   }
   let page = 1, all = [];
   for (;;) {
-    const r = await fetch(`${SRC}/wp-json/wp/v2/${endpoint}?per_page=100&page=${page}${query}`, { headers: { 'User-Agent': UA } });
+    const r = await get(`${SRC}/wp-json/wp/v2/${endpoint}?per_page=100&page=${page}${query}`);
     if (!r.ok) { if (page === 1) console.warn(`[warn] ${endpoint}: HTTP ${r.status}`); break; }
-    all = all.concat(await r.json());
-    const pages = Number(r.headers.get('x-wp-totalpages') || 1);
+    all = all.concat(JSON.parse(r.body.toString('utf8')));
+    const pages = Number(r.headers['x-wp-totalpages'] || 1);
     if (page >= pages) break;
     page++;
   }
@@ -42,7 +62,7 @@ const [rawPosts, rawPages, cats, tags, rawComments] = await Promise.all([
 if (!rawPosts.length) throw new Error('No posts came back from WordPress; stopping so a blank site is never published.');
 
 let homeHtml = '';
-if (!LOCAL) { try { homeHtml = await (await fetch(SRC + '/', { headers: { 'User-Agent': UA } })).text(); } catch {} }
+if (!LOCAL) { try { homeHtml = (await get(SRC + '/')).body.toString('utf8'); } catch {} }
 else { try { homeHtml = await fs.readFile(path.join(LOCAL, 'home.html'), 'utf8'); } catch {} }
 
 // ---------- normalise ----------
@@ -252,10 +272,10 @@ async function grab(p) {
   const dest = path.join(OUT, decodeURI(p));
   try {
     if (LOCAL) { await fs.mkdir(path.dirname(dest), { recursive: true }); await fs.writeFile(dest, ''); return; }
-    const r = await fetch(SRC + p, { headers: { 'User-Agent': UA } });
+    const r = await get(SRC + p);
     if (!r.ok) throw new Error(String(r.status));
     await fs.mkdir(path.dirname(dest), { recursive: true });
-    await fs.writeFile(dest, Buffer.from(await r.arrayBuffer()));
+    await fs.writeFile(dest, r.body);
   } catch (e) { failed.push(p + ' ' + e.message); }
 }
 for (let i = 0; i < list.length; i += 8) await Promise.all(list.slice(i, i + 8).map(grab));
