@@ -6,7 +6,7 @@ import { json, newsroomAllowed } from '../lib/http.mjs';
 import { withDefaults } from '../lib/defaults.mjs';
 import { runAgent } from '../lib/agent.mjs';
 import { command } from '../lib/command.mjs';
-import { hasAI, MODEL } from '../lib/claude.mjs';
+import { hasAI, MODEL, via } from '../lib/claude.mjs';
 import * as A from '../lib/actions.mjs';
 
 const light = (p) => { const { raw, ...rest } = p; return rest; };
@@ -27,13 +27,20 @@ export async function GET(request) {
     waitUntil(runAgent(db, post.id));
     return json({ post: light(post) });
   }
+  if (process.env.VERCEL_ENV === 'preview' && u.searchParams.get('test') === 'retry') {
+    const p = await db.call('getPost', { id: u.searchParams.get('id') });
+    if (!p || p.status !== 'failed') return json({ error: 'not a failed story' }, 400);
+    await db.call('patchPost', { id: p.id, fields: { status: 'writing', job: { ...p.job, stage: 'queued', error: null } } });
+    waitUntil(runAgent(db, p.id));
+    return json({ ok: true });
+  }
   if (process.env.VERCEL_ENV === 'preview' && u.searchParams.get('test') === 'command') {
     const out = await command(db, { text: u.searchParams.get('text') || '', editor: 'Claude (testing)' });
     for (const id of out.jobs) waitUntil(runAgent(db, id));
     return json(out);
   }
   const [snap, activity, feedback, jobs] = await Promise.all([db.call('snapshot', {}), db.call('activity', { limit: 60 }), db.call('feedback'), db.call('countJobsToday')]);
-  return json({ posts: snap.posts.map(light), settings: withDefaults(snap.settings), activity, feedback, jobsToday: jobs, ai: hasAI(), model: MODEL, wpImportedAt: snap.settings?.wp?.importedAt || null });
+  return json({ posts: snap.posts.map(light), settings: withDefaults(snap.settings), activity, feedback, jobsToday: jobs, ai: hasAI(), model: MODEL, via, wpImportedAt: snap.settings?.wp?.importedAt || null });
 }
 
 export async function POST(request) {

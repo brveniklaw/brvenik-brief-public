@@ -105,7 +105,7 @@ const screens = {
       <label class="f">Collaborators (one per line: name, role)</label><textarea class="t" id="s-collab">${h((s.collaborators || []).map((c) => `${c.name}, ${c.role}`).join('\n'))}</textarea>
       <div class="btns"><button class="b primary" data-ssave>Save settings</button></div></div>
       <div class="card"><h3>Stories from brvenikbrief.com</h3><p class="muted small">${S.wpImportedAt ? 'Last copied ' + ago(S.wpImportedAt) + '.' : 'Not copied yet.'} Copying again refreshes the WordPress stories and keeps your newsroom stories.</p><button class="b" data-import>Copy the stories in again</button></div>
-      <p class="small muted">Agents write with ${h(S.model)}. ${S.ai ? '' : 'No Claude key is set, so agents and commands are off.'}</p>`;
+      <p class="small muted">Agents write with ${h(S.model)} through ${h(S.via || '')}. ${S.ai ? '' : 'No Claude key is set, so agents and commands are off.'}</p>`;
   },
 };
 
