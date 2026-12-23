@@ -14,11 +14,11 @@ const ICONS = JSON.parse(await fs.readFile(path.join(ROOT, 'site/icons.json'), '
 const SRC = cfg.source.replace(/\/$/, '');
 const LOCAL = process.env.BRIEF_CONTENT_DIR;
 const NOINDEX = process.env.BRIEF_INDEXABLE !== '1';
-const UA = 'Mozilla/5.0 (compatible; brief-build/1.0)';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 // HTTP/1.1 requests with retries (the WordPress host rejects some HTTP/2 streams).
 function httpGet(u, tries = 4) {
   return new Promise((resolve, reject) => {
-    const req = https.get(u, { headers: { 'User-Agent': UA, 'Accept': '*/*' }, timeout: 30000 }, (res) => {
+    const req = https.get(u, { headers: { 'User-Agent': UA, 'Accept': 'text/html,application/json,image/avif,image/webp,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' }, timeout: 30000 }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         res.resume(); return resolve(httpGet(new URL(res.headers.location, u).href, tries));
       }
@@ -278,7 +278,7 @@ async function grab(p) {
     await fs.writeFile(dest, r.body);
   } catch (e) { failed.push(p + ' ' + e.message); }
 }
-for (let i = 0; i < list.length; i += 8) await Promise.all(list.slice(i, i + 8).map(grab));
+for (let i = 0; i < list.length; i += 4) await Promise.all(list.slice(i, i + 4).map(grab));
 
 const report = { built_at: new Date().toISOString(), posts: posts.length, pages: pages.length, categories: cats.length, tags: tags.length, comments: comments.length, images: list.length - failed.length, images_failed: failed, mailchimp_form: !!mc, html_files: files.size };
 await fs.writeFile(path.join(OUT, 'build-report.json'), JSON.stringify(report, null, 2));
