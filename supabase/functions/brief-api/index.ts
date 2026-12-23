@@ -119,10 +119,12 @@ const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', a
 const decode = (s: string) => String(s || "").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&([a-z]+);/gi, (m, n) => NAMED[n.toLowerCase()] ?? m);
 const text = (html: string) => decode(String(html || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 const AUTHORS: Record<string, { name: string; slug: string }> = { "brveniklawaol-com": { name: "Andrea Brvenik", slug: "andrea-brvenik" } };
+let _h1: any; const h1 = () => (_h1 ??= (Deno as any).createHttpClient?.({ http2: false, http1: true }));
 async function wpAll(base: string, ep: string, q = "") {
   let out: any[] = [], page = 1;
   for (;;) {
-    const r = await fetch(`${base}/wp-json/wp/v2/${ep}?per_page=100&page=${page}${q}`, { headers: { "user-agent": "Mozilla/5.0 (compatible; BrvenikBriefNewsroom/1.0)", accept: "application/json" } });
+    // HTTP/1.1 only: the WordPress host drops HTTP/2 streams from servers.
+    const r = await fetch(`${base}/wp-json/wp/v2/${ep}?per_page=100&page=${page}${q}`, { client: h1(), headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", accept: "application/json" } } as any);
     if (!r.ok) { if (page === 1 && ep === "posts") throw new Error(`WordPress answered ${r.status}`); break; }
     out = out.concat(await r.json());
     if (page >= Number(r.headers.get("x-wp-totalpages") || 1)) break;
