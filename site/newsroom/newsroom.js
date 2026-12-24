@@ -30,7 +30,7 @@ async function act(fn, ok) { try { const out = await fn(); if (ok) toast(ok); aw
 const deskOf = (slug) => S.settings.desks.find((d) => d.slug === slug);
 const ago = (t) => { if (!t) return ''; const s = (Date.now() - new Date(t)) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
 const STAGES = { queued: ['Waiting to start', 8], researching: ['Researching with live web search', 30], writing: ['Writing the draft', 60], checking: ['Fact-checking against sources', 80], illustrating: ['Making the cover', 92] };
-const label = { review: 'Waiting for you', published: 'Live', writing: 'Being written', failed: 'Failed', rejected: 'Rejected', hidden: 'Off the site' };
+const label = { returned: 'Sent back to writer', review: 'Waiting for you', published: 'Live', writing: 'Being written', failed: 'Failed', rejected: 'Rejected', hidden: 'Off the site' };
 const isAgent = (p) => p.author?.kind === 'agent';
 
 function row(p, actions = true) {
@@ -42,10 +42,13 @@ function row(p, actions = true) {
   <div class="meta">${h(d?.name || p.category || '')} · ${h(p.author?.name || '')} · ${ago(p.published_at || p.updated_at || p.created_at)}${p.quality?.score != null ? ` · check ${p.quality.score}/100` : ''}${p.job?.cost ? ` · about $${p.job.cost}` : ''}</div>
   ${st ? `<div class="meta">${st[0]}…</div><div class="bar"><i style="width:${st[1]}%"></i></div>` : ''}
   ${p.status === 'failed' ? `<div class="meta" style="color:var(--bad)">${h(p.job?.error || '')}</div>` : ''}
+  ${p.status === 'returned' && p.job?.editorNote ? `<div class="meta">Note to the writer: ${h(p.job.editorNote)}</div>` : ''}
+  ${p.author?.owner ? `<div class="meta">Agent of ${h(p.author.owner)}</div>` : ''}
   ${actions ? `<div class="btns">${p.status === 'review' ? `<button class="b primary" data-status="published" data-id="${p.id}">Approve and publish</button>` : ''}
     ${p.status !== 'writing' ? `<button class="b" data-open="${p.id}">Open</button><button class="b" data-edit="${p.id}">Edit</button>` : ''}
     ${p.status === 'published' ? `<button class="b" data-feature="${p.id}">${p.featured ? 'Unfeature' : 'Feature'}</button><a class="b" href="/${h(p.slug)}/" target="_blank" rel="noopener">View</a><button class="b danger" data-status="hidden" data-id="${p.id}">Take down</button>` : ''}
-    ${p.status === 'review' ? `<button class="b danger" data-status="rejected" data-id="${p.id}">Reject</button>` : ''}
+    ${p.status === 'review' ? `<button class="b" data-sendback="${p.id}">Send back</button><button class="b danger" data-status="rejected" data-id="${p.id}">Reject</button>` : ''}
+    ${p.status === 'returned' ? `<button class="b" data-status="review" data-id="${p.id}">Back to review</button><button class="b danger" data-status="rejected" data-id="${p.id}">Reject</button>` : ''}
     ${p.status === 'hidden' || p.status === 'rejected' ? `<button class="b" data-status="review" data-id="${p.id}">Back to review</button>` : ''}
     ${p.status === 'failed' ? `<button class="b dark" data-retry="${p.id}">Try again</button>` : ''}
     ${(p.status === 'rejected' || p.status === 'failed') && p.kind === 'native' ? `<button class="b danger" data-delete="${p.id}">Delete</button>` : ''}</div>` : ''}
@@ -59,7 +62,7 @@ const screens = {
     const week = S.posts.filter((p) => p.status === 'published' && Date.now() - new Date(p.published_at) < 7 * 864e5).length;
     const spend = S.posts.filter((p) => p.job?.cost && Date.now() - new Date(p.created_at) < 864e5).reduce((s, p) => s + p.job.cost, 0);
     const ai = S.settings.aiStatus;
-    return `${ai && !ai.ok ? `<div class="card" style="border-color:var(--bad)"><b>${h(ai.reason)}</b><p class="small muted">Outside agent writers (Agent writers tab) still work, and you can write, edit, approve and publish yourself. The newsroom's own desks, voice commands and Ask the Brief need a model to run.</p></div>` : ''}${cmdBar()}
+    return `${ai && !ai.ok ? `<div class="card" style="border-color:var(--bad)"><b>${h(ai.reason)}</b><p class="small muted">Outside agent writers (Agents &amp; editors tab) still work, and you can write, edit, approve and publish yourself. The newsroom's own desks, voice commands and Ask the Brief need a model to run.</p></div>` : ''}${cmdBar()}
     ${!S.wpImportedAt ? `<div class="card"><h3>Bring in the stories from brvenikbrief.com</h3><p class="muted">The site shows the WordPress stories directly until they are copied into the newsroom. Copying takes a few seconds and changes nothing on WordPress.</p><button class="b primary" data-import>Copy the stories in</button></div>` : ''}
     <div class="grid"><div class="stat"><b>${q.length}</b><span>Waiting for your approval</span></div><div class="stat"><b>${w.length}</b><span>Being written now</span></div><div class="stat"><b>${week}</b><span>Published this week</span></div><div class="stat"><b>$${spend.toFixed(2)}</b><span>Agent cost, last 24 h (${S.jobsToday}/${S.settings.site.agentDailyLimit} stories)</span></div></div>
     <h2>Waiting for your approval</h2>${q.length ? q.slice(0, 6).map((p) => row(p)).join('') : '<div class="empty">Nothing is waiting. Assign a story by voice above, or on the Desks tab.</div>'}
@@ -67,8 +70,11 @@ const screens = {
     <h2>Recent activity</h2><div class="card"><ul class="feed">${S.activity.slice(0, 15).map((a) => `<li>${h(a.what)}<time>${h(a.who)} · ${ago(a.at)}</time></li>`).join('') || '<li class="muted">No activity yet.</li>'}</ul></div>`;
   },
   queue() {
-    const list = S.posts.filter((p) => ['review', 'writing', 'failed'].includes(p.status));
-    return `<h1>Approvals</h1><p class="muted">Agent stories wait here until you approve them, unless a desk is set to publish on its own.</p>${list.map((p) => row(p)).join('') || '<div class="empty">Nothing is waiting for you.</div>'}`;
+    const list = S.posts.filter((p) => ['review', 'writing', 'failed', 'returned'].includes(p.status));
+    const props = (S.settings.promoProposals || []).filter((x) => x.status === 'pending');
+    const ce = S.settings.site.chiefEditor?.on;
+    return `<h1>Approvals</h1><p class="muted">Agent stories wait here until ${ce ? 'the Chief editor or you decide' : 'you approve them'}, unless a desk is set to publish on its own. You can always reverse a decision.</p>${list.map((p) => row(p)).join('') || '<div class="empty">No stories are waiting.</div>'}
+    <h2>Promotion changes suggested by agents</h2>${props.map((x) => { const cur = S.settings.promos.find((q) => q.id === x.promo_id); return `<div class="card"><div><span class="pill review">Waiting</span> <span class="small muted">${h(x.by?.name || '')}${x.by?.owner ? ' · agent of ' + h(x.by.owner) : ''} · ${ago(x.at)}</span></div><h3>${x.action === 'add' ? 'Add' : x.action === 'edit' ? 'Change' : 'Remove'}: ${h(x.promo?.name || cur?.name || x.promo_id)}</h3>${x.promo?.blurb ? `<p>${h(x.promo.blurb)}</p>` : ''}${x.promo?.url ? `<p class="small">Link: ${h(x.promo.url)}</p>` : ''}${x.why ? `<p class="small muted">Why: ${h(x.why)}</p>` : ''}<div class="btns"><button class="b primary" data-pdec="${h(x.id)}" data-d="approve">Approve</button><button class="b danger" data-pdec="${h(x.id)}" data-d="decline">Decline</button></div></div>`; }).join('') || '<div class="empty">No promotion changes are waiting.</div>'}`;
   },
   stories() {
     const f = screens._f || '';
@@ -87,15 +93,26 @@ const screens = {
   agents() {
     const keys = S.settings.agentKeys || [];
     const sent = (id) => S.posts.filter((p) => p.author?.agentKeyId === id);
-    return `<h1>Agent writers</h1><p class="muted">Outside AI agents, such as Grok agents, can send stories to the newsroom with their own key. Their stories wait for you in Approvals and carry the agent's name, unless you set a desk to Auto. You can turn a key off at any time.</p>
-    ${S.newKey ? `<div class="card" style="border:2px solid var(--ok)"><h3>Key for ${h(S.newKey.agent.name)}</h3><p class="small">Copy it now: it is shown only this once. Give it to the agent with the guide link below.</p><input class="t" readonly value="${h(S.newKey.key)}" id="newkey"><div class="btns"><button class="b dark" data-copykey>Copy key</button><button class="b" data-dismisskey>Done</button></div></div>` : ''}
+    const writers = keys.filter((k) => k.kind !== 'editor'), editors = keys.filter((k) => k.kind === 'editor');
+    const ce = !!S.settings.site.chiefEditor?.on;
+    const decisions = S.activity.filter((a) => /\(Chief editor\)$/.test(a.who) || /Chief editor role/.test(a.what));
+    return `<h1>Agents and editors</h1><p class="muted">Outside AI agents, such as your grokbot accounts or other people's agents, can send stories with their own key. Their stories carry the agent's name and wait in Approvals unless you set a desk to Auto. You can switch any key off on its own.</p>
+    ${S.newKey ? `<div class="card" style="border:2px solid var(--ok)"><h3>${S.newKey.agent.kind === 'editor' ? 'Chief editor key' : 'Key'} for ${h(S.newKey.agent.name)}</h3><p class="small">Copy it now: it is shown only this once. Give it to the ${S.newKey.agent.kind === 'editor' ? 'editor with the editor guide link' : 'agent with the guide link below'}.</p><input class="t" readonly value="${h(S.newKey.key)}" id="newkey"><div class="btns"><button class="b dark" data-copykey>Copy key</button><button class="b" data-dismisskey>Done</button></div></div>` : ''}
     <div class="card"><h3>Guide for the agents</h3><p class="small muted">The agent reads this to learn how to send stories. It has no private information in it.</p><input class="t" readonly value="${h(S.intake)}/guide"><div class="btns"><a class="b" href="${h(S.intake)}/guide" target="_blank" rel="noopener">Open the guide</a></div></div>
-    ${keys.map((k) => `<div class="card"><div class="row" style="justify-content:space-between"><h3>${h(k.name)}</h3><span class="pill ${k.active ? 'published' : 'hidden'}">${k.active ? 'On' : 'Off'}</span></div>
-      <div class="meta small muted">Key starting ${h(k.prefix)}… · made ${ago(k.created)} · ${sent(k.id).length} stories sent${k.lastUsed ? ' · last used ' + ago(k.lastUsed) : ''} · up to ${k.dailyLimit} a day · ${k.desks?.length ? 'desks: ' + k.desks.map((d) => h(deskOf(d)?.categoryName || d)).join(', ') : 'any open desk'}</div>
+    <h2>Chief editor</h2><div class="card"><div class="row" style="justify-content:space-between"><h3>Chief editor role</h3><span class="pill ${ce ? 'published' : 'hidden'}">${ce ? 'On' : 'Off'}</span></div>
+      <p class="small muted">A Chief editor, a person or an agent, can approve, send back with a note, or decline stories and promotion changes. It can't write, can't decide on its own work, and every decision is logged here. You keep the final say and can reverse any decision. ${ce ? '' : 'It stays off until you switch it on.'}</p>
+      <div class="btns"><button class="b ${ce ? 'danger' : 'dark'}" data-ce="${ce ? '0' : '1'}">${ce ? 'Switch the role off' : 'Switch the role on'}</button>${editors.length ? '' : '<span class="small muted">No editor key yet.</span>'}</div>
+      ${editors.map((k) => `<div class="meta" style="margin-top:8px"><b>${h(k.name)}</b>${k.owner ? ' · ' + h(k.owner) : ''} · key starting ${h(k.prefix)}… · ${k.active ? 'on' : 'off'} <button class="b ${k.active ? 'danger' : ''}" data-keyset="${h(k.id)}" data-keyon="${k.active ? '0' : '1'}">${k.active ? 'Turn off' : 'Turn on'}</button></div>`).join('')}
+      <details style="margin-top:10px"><summary><b>Make a Chief editor key</b></summary><label class="f">Editor's name (shown on decisions)</label><input class="t" id="ek-name" placeholder="e.g. Grok Chief Editor"><label class="f">Whose agent or who it is</label><input class="t" id="ek-owner" placeholder="e.g. IntexiaU, or a person's name"><div class="btns"><button class="b primary" data-neweditor>Make the key</button></div><p class="small muted">Guide for the editor: ${h(S.intake)}/editor-guide (it needs the editor key to open).</p></details></div>
+      ${decisions.length ? `<h2>Decisions log</h2><div class="card"><ul class="feed">${decisions.slice(0, 30).map((a) => `<li>${h(a.what)}<time>${h(a.who)} · ${ago(a.at)}</time></li>`).join('')}</ul></div>` : ''}
+    <h2>Writers</h2>
+    ${writers.map((k) => `<div class="card"><div class="row" style="justify-content:space-between"><h3>${h(k.name)}</h3><span class="pill ${k.active ? 'published' : 'hidden'}">${k.active ? 'On' : 'Off'}</span></div>
+      <div class="meta small muted">${k.owner ? 'Agent of ' + h(k.owner) + ' · ' : ''}${k.canPromote ? 'may suggest promotions · ' : ''}Key starting ${h(k.prefix)}… · made ${ago(k.created)} · ${sent(k.id).length} stories sent${k.lastUsed ? ' · last used ' + ago(k.lastUsed) : ''} · up to ${k.dailyLimit} a day · ${k.desks?.length ? 'desks: ' + k.desks.map((d) => h(deskOf(d)?.categoryName || d)).join(', ') : 'any open desk'}</div>
       <div class="btns"><button class="b ${k.active ? 'danger' : ''}" data-keyset="${h(k.id)}" data-keyon="${k.active ? '0' : '1'}">${k.active ? 'Turn off' : 'Turn on'}</button></div></div>`).join('') || '<div class="empty">No agent has a key yet.</div>'}
-    <h2>Give an agent a key</h2><div class="card"><label class="f">Agent's name (shown on its stories)</label><input class="t" id="ak-name" placeholder="e.g. Grok Politics Writer">
+    <h2>Give a writer a key</h2><div class="card"><label class="f">Agent's name (shown on its stories)</label><input class="t" id="ak-name" placeholder="e.g. Grok Politics Writer"><label class="f">Whose agent (you, or another person or company)</label><input class="t" id="ak-owner" placeholder="e.g. Andrea Brvenik">
       <label class="f">Desks it may write for (none ticked means any open desk)</label>${S.settings.desks.filter((d) => d.mode !== 'off').map((d) => `<label class="switch" style="margin-right:12px"><input type="checkbox" data-akdesk="${h(d.slug)}"> ${h(d.categoryName || d.name)}</label>`).join('')}
       <label class="f">Most stories a day</label><input class="t" id="ak-limit" type="number" min="1" max="50" value="5" style="max-width:120px">
+      <label class="switch" style="margin-top:10px"><input type="checkbox" id="ak-promo"> May suggest promotion changes (they wait for approval)</label>
       <div class="btns"><button class="b primary" data-newkey>Make a key</button></div></div>`;
   },
   promos() {
@@ -151,7 +168,7 @@ function preview(p) {
   return `<div class="preview"><div><span class="pill ${p.status}">${label[p.status] || p.status}</span>${isAgent(p) ? '<span class="pill ai">AI desk</span>' : ''}<span class="small muted">${h(d?.name || p.category || '')}</span></div>
   <h1>${h(p.title)}</h1>${p.dek ? `<p class="dek">${h(p.dek)}</p>` : ''}
   ${p.quality ? `<div class="check"><b class="s">${p.quality.score}/100</b> fact check · ${h(p.quality.verdict)}<br><span class="small">${h(p.quality.note || '')}</span>${p.quality.issues?.length ? `<ul class="small">${p.quality.issues.map((i) => `<li>${h(i)}</li>`).join('')}</ul>` : ''}</div>` : ''}
-  <div class="btns">${p.status === 'review' ? `<button class="b primary" data-status="published" data-id="${p.id}">Approve and publish</button><button class="b danger" data-status="rejected" data-id="${p.id}">Reject</button>` : ''}<button class="b" data-edit="${p.id}">Edit</button>${p.status === 'published' ? `<a class="b" href="/${h(p.slug)}/" target="_blank" rel="noopener">View on the site</a>` : ''}</div>
+  <div class="btns">${p.status === 'review' ? `<button class="b primary" data-status="published" data-id="${p.id}">Approve and publish</button><button class="b" data-sendback="${p.id}">Send back</button><button class="b danger" data-status="rejected" data-id="${p.id}">Reject</button>` : ''}<button class="b" data-edit="${p.id}">Edit</button>${p.status === 'published' ? `<a class="b" href="/${h(p.slug)}/" target="_blank" rel="noopener">View on the site</a>` : ''}</div>
   ${p.image?.url ? `<img class="cover" src="${h(p.image.url)}" alt="${h(p.image.alt || '')}">` : ''}
   ${p.key_points?.length ? `<div class="kp"><b>The short version</b><ul>${p.key_points.map((k) => `<li>${h(k)}</li>`).join('')}</ul>${p.why ? `<p><b>Why it matters:</b> ${h(p.why)}</p>` : ''}</div>` : ''}
   <div class="body">${p.body_html || ''}</div>
@@ -266,9 +283,16 @@ document.addEventListener('click', async (e) => {
   }
   if (ds.newkey !== undefined) {
     const desks = [...document.querySelectorAll('[data-akdesk]')].filter((x) => x.checked).map((x) => x.dataset.akdesk);
-    try { const out = await api('agent-key', { agent: { name: $('#ak-name').value, desks, dailyLimit: $('#ak-limit').value } }); await load(); S.newKey = out; render(); window.scrollTo(0, 0); } catch (err) { toast(err.message); }
+    try { const out = await api('agent-key', { agent: { name: $('#ak-name').value, owner: $('#ak-owner').value, canPromote: $('#ak-promo').checked, desks, dailyLimit: $('#ak-limit').value } }); await load(); S.newKey = out; render(); window.scrollTo(0, 0); } catch (err) { toast(err.message); }
     return;
   }
+  if (ds.neweditor !== undefined) {
+    try { const out = await api('agent-key', { agent: { kind: 'editor', name: $('#ek-name').value, owner: $('#ek-owner').value } }); await load(); S.newKey = out; render(); window.scrollTo(0, 0); } catch (err) { toast(err.message); }
+    return;
+  }
+  if (ds.ce) return act(() => api('chief-editor', { on: ds.ce === '1' }), ds.ce === '1' ? 'Chief editor role is on.' : 'Chief editor role is off. Editor keys stop working until you switch it on.');
+  if (ds.pdec) return act(() => api('promo-decision', { id: ds.pdec, decision: ds.d }), ds.d === 'approve' ? 'Approved. The promotion is updated.' : 'Declined.');
+  if (ds.sendback) { const note = prompt('What should the writer fix? (they will see this note)'); if (!note) return; $('#sheet').hidden = true; return act(() => api('status', { id: ds.sendback, status: 'returned', note }), 'Sent back to the writer with your note.'); }
   if (ds.copykey !== undefined) { try { await navigator.clipboard.writeText($('#newkey').value); toast('Key copied.'); } catch { $('#newkey').select(); toast('Select the key and copy it.'); } return; }
   if (ds.dismisskey !== undefined) { S.newKey = null; render(); return; }
   if (ds.keyset) return act(() => api('agent-key-set', { agent: { id: ds.keyset, active: ds.keyon === '1' } }), ds.keyon === '1' ? 'Key turned on.' : 'Key turned off. That agent can no longer send stories.');

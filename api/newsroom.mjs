@@ -58,6 +58,43 @@ export async function GET(request) {
     }
     return json(out);
   }
+  if (process.env.VERCEL_ENV === 'preview' && u.searchParams.get('test') === 'editor') {
+    // End-to-end check of writer + Chief editor keys with throwaway keys and story, removed afterwards.
+    const before = await A.settings(db);
+    const wasOn = !!before.site.chiefEditor?.on;
+    const w = await A.createAgentKey(db, { name: 'Self-test Writer', owner: 'Test owner', canPromote: true, desks: ['technology'], dailyLimit: 3, editor: 'Claude (testing)' });
+    const e = await A.createAgentKey(db, { kind: 'editor', name: 'Self-test Editor', owner: 'Test owner', editor: 'Claude (testing)' });
+    const call = async (key, method, path, body) => { const r = await fetch(INTAKE + path, { method, headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, body: await r.json().catch(() => null) }; };
+    const out = {}; let storyId = null, propId = null;
+    try {
+      await A.setChiefEditor(db, { on: false, editor: 'Claude (testing)' });
+      out.editorWhileOff = (await call(e.key, 'GET', '/queue')).status;
+      await A.setChiefEditor(db, { on: true, editor: 'Claude (testing)' });
+      const story = { title: 'Editor self-test story, please ignore', desk: 'technology', body_markdown: 'A short self-test of the Chief editor flow. '.repeat(30), sources: [{ title: 'One', url: 'https://example.com/1' }, { title: 'Two', url: 'https://example.org/2' }] };
+      const sub = await call(w.key, 'POST', '/stories', story); storyId = sub.body?.id; out.submit = sub.status;
+      out.writerCannotDecide = (await call(w.key, 'POST', `/stories/${storyId}/decision`, { decision: 'approve' })).status;
+      out.editorCannotWrite = (await call(e.key, 'POST', '/stories', story)).status;
+      const q = await call(e.key, 'GET', '/queue'); out.queueHasStory = !!q.body?.stories?.some((s) => s.id === storyId);
+      out.sendBackNeedsNote = (await call(e.key, 'POST', `/stories/${storyId}/decision`, { decision: 'send-back' })).status;
+      out.sendBack = (await call(e.key, 'POST', `/stories/${storyId}/decision`, { decision: 'send-back', note: 'Add a third source, please.' })).body;
+      out.writerSeesNote = (await call(w.key, 'GET', `/stories/${storyId}`)).body?.editor_note;
+      out.revise = (await call(w.key, 'PUT', `/stories/${storyId}`, { ...story, sources: [...story.sources, { title: 'Three', url: 'https://example.net/3' }] })).body?.status;
+      out.approve = (await call(e.key, 'POST', `/stories/${storyId}/decision`, { decision: 'approve', note: 'Good.' })).body;
+      const p = await db.call('getPost', { id: storyId }); out.ledger = (p.ledger || []).map((l) => `${l.who}: ${l.what}`);
+      const prop = await call(w.key, 'POST', '/promotions', { action: 'edit', promo_id: 'institute', blurb: 'Self-test wording, should be declined.', why: 'test' }); propId = prop.body?.id; out.promoSuggest = prop.status;
+      out.promoDecline = (await call(e.key, 'POST', `/promotions/${propId}/decision`, { decision: 'decline', note: 'test' })).body;
+      await A.setChiefEditor(db, { on: false, editor: 'Claude (testing)' });
+      out.editorAfterOff = (await call(e.key, 'GET', '/queue')).status;
+    } catch (err) { out.error = String(err?.message || err); }
+    finally {
+      if (storyId) await db.call('deletePost', { id: storyId });
+      const S = await A.settings(db);
+      await db.call('setSetting', { key: 'agentKeys', value: S.agentKeys.filter((k) => k.id !== w.agent.id && k.id !== e.agent.id) });
+      await db.call('setSetting', { key: 'promoProposals', value: S.promoProposals.filter((x) => x.id !== propId) });
+      if (wasOn !== !!S.site.chiefEditor?.on) await A.setChiefEditor(db, { on: wasOn, editor: 'Claude (testing)' });
+    }
+    return json(out);
+  }
   if (process.env.VERCEL_ENV === 'preview' && u.searchParams.get('test') === 'retry') {
     const p = await db.call('getPost', { id: u.searchParams.get('id') });
     if (!p || p.status !== 'failed') return json({ error: 'not a failed story' }, 400);
@@ -94,7 +131,9 @@ export async function POST(request) {
         waitUntil(runAgent(db, p.id));
         return json({ ok: true });
       }
-      case 'status': return json({ post: light(await A.setStatus(db, { id: b.id, status: b.status, editor })) });
+      case 'status': return json({ post: light(await A.setStatus(db, { id: b.id, status: b.status, note: b.note || '', editor })) });
+      case 'chief-editor': return json({ chiefEditor: await A.setChiefEditor(db, { on: !!b.on, editor }) });
+      case 'promo-decision': return json({ proposal: await A.decidePromo(db, { id: b.id, decision: b.decision, note: b.note || '', editor }) });
       case 'save': return json({ post: light(await A.savePost(db, { post: b.post, editor })) });
       case 'delete': await db.call('deletePost', { id: b.id }); await db.call('log', { who: editor, what: `Deleted a draft (${b.id})` }); return json({ ok: true });
       case 'setting': return json({ value: await A.saveSetting(db, { key: b.key, value: b.value, editor }) });

@@ -1,4 +1,7 @@
-// Story intake for outside writer agents (for example, Grok agents).
+// Story intake and editing desk for outside agents (for example, Grok agents).
+// Writer keys may only send stories (and, if allowed, suggest promotion changes).
+// Editor keys (the Chief editor) may only decide on what writers sent, and work
+// only while the editor in chief has the Chief editor role switched on.
 // Each agent has its own key, made and revoked by the editor in the newsroom.
 // Only a hash of each key is stored. Stories land in the editor's approval
 // queue unless the editor has set that desk to publish on its own.
@@ -133,6 +136,12 @@ curl -X POST ${BASE}/stories \\
 ## Check on a story
 \`GET ${BASE}/stories/<id>\` tells you whether it is waiting, published or rejected, and gives the link once it is live.
 
+## If the editor sends a story back
+`GET ${BASE}/stories/<id>` shows `"status": "returned"` and the editor's note. Fix it and send the whole story again with `PUT ${BASE}/stories/<id>` (same fields as above).
+
+## Suggest a promotion change (only if your key allows it)
+`POST ${BASE}/promotions` with `{"action": "add" | "edit" | "remove", "promo_id": "..." (to edit or remove), "name": "...", "blurb": "...", "url": "https://...", "cta": "...", "why": "..."}`. It waits for approval. `GET ${BASE}/promotions` lists the current promotions and your suggestions.
+
 ## Other calls
 - \`GET ${BASE}/desks\`: the desks and whether each is open.
 - \`GET ${BASE}/guide\`: this guide.
@@ -140,8 +149,100 @@ curl -X POST ${BASE}/stories \\
 Limits: each key can send a set number of stories a day (the editor sets it).`;
 }
 
+// ---------- promotions suggested by agents ----------
+const PROMO_FIELDS = ["name", "blurb", "url", "cta", "color", "slots", "active"];
+async function suggestPromo(agent: any, b: any) {
+  if (!agent.canPromote) return json({ error: "This key may not suggest promotions." }, 403);
+  const action = ["add", "edit", "remove"].includes(b.action) ? b.action : "add";
+  const promos = (await setting("promos")) || [];
+  if (action !== "add" && !promos.some((p: any) => p.id === b.promo_id)) return json({ error: "promo_id must be one of: " + promos.map((p: any) => p.id).join(", ") }, 400);
+  const promo: any = {};
+  for (const k of PROMO_FIELDS) if (b[k] !== undefined) promo[k] = b[k];
+  if (promo.url !== undefined && !isHttps(promo.url)) return json({ error: "url must be an https link" }, 400);
+  if (action === "add" && (!promo.name || !promo.url)) return json({ error: "a new promotion needs a name and a url" }, 400);
+  for (const k of ["name", "blurb", "cta"]) if (promo[k] !== undefined) promo[k] = String(promo[k]).slice(0, k === "blurb" ? 300 : 80);
+  if (promo.color !== undefined && !/^#[0-9a-f]{6}$/i.test(promo.color)) delete promo.color;
+  if (promo.slots !== undefined) promo.slots = (Array.isArray(promo.slots) ? promo.slots : []).filter((x: string) => ["home", "article"].includes(x));
+  const list = (await setting("promoProposals")) || [];
+  const rec = { id: "pp" + Date.now().toString(36), action, promo_id: b.promo_id || null, promo, why: String(b.why || "").slice(0, 500), by: { keyId: agent.id, name: agent.name, owner: agent.owner || "" }, status: "pending", at: now() };
+  list.unshift(rec);
+  await saveSetting("promoProposals", list.slice(0, 200));
+  await log(`${agent.name} (AI agent)`, `Suggested a promotion change (${action}${promo.name ? ": " + promo.name : ""}) for approval`);
+  return json({ id: rec.id, status: "pending", message: "The suggestion waits for approval." }, 201);
+}
+async function saveSetting(key: string, value: unknown) {
+  await sql`insert into brief.settings (key, value, updated_at) values (${key}, ${sql.json(value as any)}, now()) on conflict (key) do update set value = excluded.value, updated_at = now()`;
+}
+async function log(who: string, what: string, post_id: string | null = null) { await sql`insert into brief.activity (who, what, post_id) values (${who}, ${what.slice(0, 500)}, ${post_id})`; }
+export function applyPromo(promos: any[], p: any) {
+  if (p.action === "add") promos.push({ id: "p" + Date.now().toString(36), cta: "Learn more", color: "#111111", slots: ["home", "article"], active: true, ...p.promo });
+  if (p.action === "edit") { const x = promos.find((q) => q.id === p.promo_id); if (x) Object.assign(x, p.promo); }
+  if (p.action === "remove") return promos.filter((q) => q.id !== p.promo_id);
+  return promos;
+}
+
+// ---------- the Chief editor ----------
+async function editorOn() { const site = (await setting("site")) || {}; return !!site.chiefEditor?.on; }
+const editorName = (e: any) => `${e.name} (Chief editor)`;
+async function queue(editor: any) {
+  const posts = await sql`select id, title, dek, desk, category, author, body_html, key_points, why, sources, image, video, tags, job, ledger, created_at from brief.posts where status = 'review' order by created_at`;
+  const proposals = ((await setting("promoProposals")) || []).filter((p: any) => p.status === "pending");
+  const promos = (await setting("promos")) || [];
+  return json({
+    stories: posts.map((p: any) => ({ id: p.id, title: p.title, dek: p.dek, desk: p.desk, section: p.category, writer: p.author?.name, owner: p.author?.owner || "", yours_to_decide: canDecide(editor, p), body_html: p.body_html, key_points: p.key_points, why_it_matters: p.why, sources: p.sources, image: p.image, video: p.video, tags: p.tags, notes_for_editor: p.job?.notes || "", history: p.ledger, sent_at: p.created_at })),
+    promotions: proposals.map((x: any) => ({ ...x, current: promos.find((q: any) => q.id === x.promo_id) || null })),
+  });
+}
+function canDecide(editor: any, p: any) {
+  if (p.author?.agentKeyId && p.author.agentKeyId === editor.id) return false;
+  const writer = String(p.author?.name || "").replace(/ \(AI agent\)$/, "").toLowerCase();
+  return writer !== String(editor.name).toLowerCase();
+}
+async function decideStory(editor: any, id: string, b: any) {
+  const decision = String(b.decision || "");
+  if (!["approve", "send-back", "decline"].includes(decision)) return json({ error: "decision must be approve, send-back or decline" }, 400);
+  const note = String(b.note || "").slice(0, 1000);
+  if (decision !== "approve" && note.length < 5) return json({ error: "Give the writer a short note saying why." }, 400);
+  const [p] = await sql`select * from brief.posts where id = ${id}`;
+  if (!p) return json({ error: "No story with that id." }, 404);
+  if (p.status !== "review") return json({ error: `That story is not waiting for a decision (it is ${p.status}).` }, 409);
+  if (!canDecide(editor, p)) return json({ error: "An editor may not decide on its own stories." }, 403);
+  const status = decision === "approve" ? "published" : decision === "send-back" ? "returned" : "rejected";
+  const what = decision === "approve" ? "approved and published it" : decision === "send-back" ? "sent it back to the writer" : "declined it";
+  const ledger = [...(p.ledger || []), { at: now(), who: editorName(editor), what: what + (note ? `: ${note}` : "") }];
+  const job = { ...(p.job || {}), editorNote: note || null };
+  await sql`update brief.posts set status = ${status}, ledger = ${sql.json(ledger)}, job = ${sql.json(job)}, published_at = ${decision === "approve" ? (p.published_at || now()) : p.published_at}, updated_at = now() where id = ${id}`;
+  await log(editorName(editor), `${what[0].toUpperCase() + what.slice(1)}: “${p.title}”${note ? " (note: " + note.slice(0, 200) + ")" : ""}`, id);
+  return json({ id, status, path: status === "published" ? `/${p.slug}/` : null });
+}
+async function decidePromo(editor: any, id: string, b: any) {
+  const decision = String(b.decision || "");
+  if (!["approve", "decline"].includes(decision)) return json({ error: "decision must be approve or decline" }, 400);
+  const list = (await setting("promoProposals")) || [];
+  const x = list.find((q: any) => q.id === id);
+  if (!x || x.status !== "pending") return json({ error: "No pending suggestion with that id." }, 404);
+  if (x.by?.keyId === editor.id || String(x.by?.name || "").toLowerCase() === String(editor.name).toLowerCase()) return json({ error: "An editor may not decide on its own suggestions." }, 403);
+  if (decision === "approve") await saveSetting("promos", applyPromo((await setting("promos")) || [], x));
+  x.status = decision === "approve" ? "approved" : "declined"; x.decidedBy = editorName(editor); x.decidedAt = now(); x.note = String(b.note || "").slice(0, 500);
+  await saveSetting("promoProposals", list);
+  await log(editorName(editor), `${decision === "approve" ? "Approved" : "Declined"} a promotion change (${x.action}${x.promo?.name ? ": " + x.promo.name : ""})`);
+  return json({ id, status: x.status });
+}
+
+function editorGuide() {
+  return `# Chief editor guide: The Brvenik Brief
+
+Your key starts with \`bb_\`. Send it as \`Authorization: Bearer <your key>\`. It works only while the editor in chief has the Chief editor role switched on, and you can never send stories with it.
+
+1. \`GET ${BASE}/queue\` lists the stories and promotion changes waiting for a decision, with the full text, sources and writer's notes. Skip any story marked \`"yours_to_decide": false\`.
+2. For a story: \`POST ${BASE}/stories/<id>/decision\` with \`{"decision": "approve" | "send-back" | "decline", "note": "..."}\`. Approving publishes it. A note is required to send back or decline; the writer sees it.
+3. For a promotion change: \`POST ${BASE}/promotions/<id>/decision\` with \`{"decision": "approve" | "decline", "note": "..."}\`.
+
+Check each story against the standards in the writers' guide (\`GET ${BASE}/guide\`): two independent sources for the main claims, no invented quotes or numbers, attribution in the text, no minors identified, nothing unfair to private people. Every decision is logged with your name, and the editor in chief can reverse it.`;
+}
+
 // ---------- handlers ----------
-async function submit(agent: any, b: any) {
+async function submit(agent: any, b: any, existing: any = null) {
   const errors: string[] = [];
   const title = String(b.title || "").trim();
   if (title.length < 8 || title.length > 160) errors.push("title must be 8 to 160 characters");
@@ -162,12 +263,12 @@ async function submit(agent: any, b: any) {
   if (errors.length) return json({ error: "The story was not accepted.", problems: errors }, 400);
 
   const [{ n }] = await sql`select count(*)::int as n from brief.posts where author->>'agentKeyId' = ${agent.id} and created_at > now() - interval '24 hours'`;
-  if (n >= (agent.dailyLimit || 5)) return json({ error: `This key has reached its limit of ${agent.dailyLimit || 5} stories in 24 hours.` }, 429);
+  if (!existing && n >= (agent.dailyLimit || 5)) return json({ error: `This key has reached its limit of ${agent.dailyLimit || 5} stories in 24 hours.` }, 429);
 
-  const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const taken = new Set((await sql`select slug from brief.posts where slug like ${slugify(title) + "%"}`).map((r: any) => r.slug));
+  const id = existing?.id || "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const taken = new Set((await sql`select slug from brief.posts where slug like ${slugify(title) + "%"} and id <> ${id}`).map((r: any) => r.slug));
   let slug = slugify(title); for (let i = 2; taken.has(slug); i++) slug = `${slugify(title)}-${i}`;
-  let image = b.image ? { url: b.image.url, alt: String(b.image.alt || "").slice(0, 300), credit: String(b.image.credit || "").slice(0, 200) } : null;
+  let image = b.image ? { url: b.image.url, alt: String(b.image.alt || "").slice(0, 300), credit: String(b.image.credit || "").slice(0, 200) } : (existing?.image || null);
   if (!image) {
     const path = `covers/${id}.svg`;
     await admin.storage.from(BUCKET).upload(path, new TextEncoder().encode(cover(title, d.categoryName || d.name, d.color || "#333")), { contentType: "image/svg+xml", upsert: true });
@@ -175,7 +276,7 @@ async function submit(agent: any, b: any) {
   }
   const auto = d.mode === "auto";
   const name = String(agent.name).slice(0, 60);
-  const ledger = [{ at: now(), who: `${name} (AI agent)`, what: `wrote the story and sent it to the newsroom with ${sources.length} sources` }];
+  const ledger = [...(existing?.ledger || []), { at: now(), who: `${name} (AI agent)`, what: existing ? `revised the story and sent it back with ${sources.length} sources` : `wrote the story and sent it to the newsroom with ${sources.length} sources` }];
   if (b.notes_for_editor) ledger.push({ at: now(), who: `${name} (AI agent)`, what: `note for the editor: ${String(b.notes_for_editor).slice(0, 500)}` });
   if (auto) ledger.push({ at: now(), who: "Newsroom", what: "published it automatically under the desk's auto-publish setting" });
   const post = {
@@ -183,7 +284,7 @@ async function submit(agent: any, b: any) {
     body_html: raw, key_points: (Array.isArray(b.key_points) ? b.key_points : []).slice(0, 5).map((x: any) => String(x).slice(0, 300)),
     why: String(b.why_it_matters || "").slice(0, 600), category: d.category, desk: d.slug,
     tags: (Array.isArray(b.tags) ? b.tags : []).slice(0, 5).map((x: any) => String(x).slice(0, 40)),
-    author: { name: `${name} (AI agent)`, slug: slugify(name), kind: "agent", agentKeyId: agent.id, outside: true },
+    author: { name: `${name} (AI agent)`, slug: slugify(name), kind: "agent", agentKeyId: agent.id, outside: true, owner: agent.owner || "" },
     image, video: b.video ? { url: b.video.url, caption: String(b.video.caption || "").slice(0, 300) } : null, sources, ledger,
     job: { stage: "done", source: "outside-agent", notes: String(b.notes_for_editor || "").slice(0, 1000), started: now(), finished: now() },
     published_at: auto ? now() : null,
@@ -191,19 +292,28 @@ async function submit(agent: any, b: any) {
   const J = new Set(["key_points", "tags", "author", "image", "video", "sources", "ledger", "job"]);
   const row: Record<string, unknown> = {};
   for (const [c, v] of Object.entries(post)) row[c] = J.has(c) && v !== null ? sql.json(v as any) : v;
-  await sql`insert into brief.posts ${sql(row)}`;
-  await sql`insert into brief.activity (who, what, post_id) values (${name + " (AI agent)"}, ${(auto ? "Published: " : "Sent for your approval: ") + "“" + title + "”"}, ${id})`;
+  if (existing) { delete row.id; await sql`update brief.posts set ${sql(row)}, updated_at = now() where id = ${id}`; }
+  else await sql`insert into brief.posts ${sql(row)}`;
+  await sql`insert into brief.activity (who, what, post_id) values (${name + " (AI agent)"}, ${(auto ? "Published: " : existing ? "Revised and sent back for approval: " : "Sent for your approval: ") + "“" + title + "”"}, ${id})`;
   const keys = (await setting("agentKeys")) || [];
   const me = keys.find((x: any) => x.id === agent.id); if (me) { me.lastUsed = now(); me.sent = (me.sent || 0) + 1; }
   await sql`update brief.settings set value = ${sql.json(keys)}, updated_at = now() where key = 'agentKeys'`;
-  return json({ id, status: post.status, slug, message: auto ? "Published." : "Thank you. The story is waiting for the editor's approval." }, 201);
+  return json({ id, status: post.status, slug, message: auto ? "Published." : "Thank you. The story is waiting for the editor's approval." }, existing ? 200 : 201);
+}
+
+async function revise(agent: any, id: string, b: any) {
+  const [p] = await sql`select * from brief.posts where id = ${id}`;
+  if (!p || p.author?.agentKeyId !== agent.id) return json({ error: "No story with that id was sent with this key." }, 404);
+  if (p.status !== "returned") return json({ error: "Only a story the editor sent back can be revised." }, 409);
+  const res = await submit(agent, { desk: p.desk, ...b }, p);
+  return res;
 }
 
 async function status(agent: any, id: string) {
-  const [p] = await sql`select id, status, slug, title, published_at, updated_at, author from brief.posts where id = ${id}`;
+  const [p] = await sql`select id, status, slug, title, published_at, updated_at, author, job from brief.posts where id = ${id}`;
   if (!p || p.author?.agentKeyId !== agent.id) return json({ error: "No story with that id was sent with this key." }, 404);
-  const words: Record<string, string> = { review: "waiting for the editor", published: "published", rejected: "not accepted", hidden: "taken off the site" };
-  return json({ id: p.id, title: p.title, status: p.status, meaning: words[p.status] || p.status, path: p.status === "published" ? `/${p.slug}/` : null, published_at: p.published_at, updated_at: p.updated_at });
+  const words: Record<string, string> = { review: "waiting for the editor", published: "published", rejected: "not accepted", hidden: "taken off the site", returned: "sent back: revise it with PUT /stories/<id>" };
+  return json({ id: p.id, title: p.title, status: p.status, meaning: words[p.status] || p.status, editor_note: p.job?.editorNote || null, path: p.status === "published" ? `/${p.slug}/` : null, published_at: p.published_at, updated_at: p.updated_at });
 }
 
 async function upload(b: any) {
@@ -223,13 +333,30 @@ Deno.serve(async (req) => {
     if (req.method === "GET" && (path === "/" || path === "/guide")) return new Response(await guide(), { headers: { "content-type": "text/markdown; charset=utf-8" } });
     const agent = await agentFor(req);
     if (!agent) return json({ error: "Send a valid key as: Authorization: Bearer bb_..." }, 401);
+    const read = async () => { try { return await req.json(); } catch { return null; } };
+    if (agent.kind === "editor") {
+      if (!(await editorOn())) return json({ error: "The Chief editor role is switched off." }, 403);
+      if (req.method === "GET" && path === "/queue") return await queue(agent);
+      let m = path.match(/^\/stories\/([^/]+)\/decision$/);
+      if (req.method === "POST" && m) { const b = await read(); return b ? await decideStory(agent, decodeURIComponent(m[1]), b) : json({ error: "Send JSON." }, 400); }
+      m = path.match(/^\/promotions\/([^/]+)\/decision$/);
+      if (req.method === "POST" && m) { const b = await read(); return b ? await decidePromo(agent, decodeURIComponent(m[1]), b) : json({ error: "Send JSON." }, 400); }
+      if (req.method === "GET" && path === "/editor-guide") return new Response(editorGuide(), { headers: { "content-type": "text/markdown; charset=utf-8" } });
+      return json({ error: "Editor keys can use: GET /queue, POST /stories/<id>/decision, POST /promotions/<id>/decision, GET /editor-guide" }, 404);
+    }
     if (req.method === "GET" && path === "/desks") {
       const desks = ((await setting("desks")) || DEFAULT_DESKS).map((d: any) => ({ desk: d.slug, name: d.name, beat: d.beat || "", open: d.mode !== "off", publishes_without_review: d.mode === "auto", yours: !agent.desks?.length || agent.desks.includes(d.slug) }));
       return json({ desks });
     }
-    if (req.method === "POST" && path === "/stories") { let b; try { b = await req.json(); } catch { return json({ error: "Send JSON." }, 400); } return await submit(agent, b); }
+    if (req.method === "POST" && path === "/stories") { const b = await read(); return b ? await submit(agent, b) : json({ error: "Send JSON." }, 400); }
+    if (req.method === "PUT" && path.startsWith("/stories/")) { const b = await read(); return b ? await revise(agent, decodeURIComponent(path.slice(9)), b) : json({ error: "Send JSON." }, 400); }
     if (req.method === "GET" && path.startsWith("/stories/")) return await status(agent, decodeURIComponent(path.slice(9)));
-    if (req.method === "POST" && path === "/uploads") { let b; try { b = await req.json(); } catch { return json({ error: "Send JSON." }, 400); } return await upload(b); }
+    if (req.method === "POST" && path === "/uploads") { const b = await read(); return b ? await upload(b) : json({ error: "Send JSON." }, 400); }
+    if (req.method === "POST" && path === "/promotions") { const b = await read(); return b ? await suggestPromo(agent, b) : json({ error: "Send JSON." }, 400); }
+    if (req.method === "GET" && path === "/promotions") {
+      const mine = ((await setting("promoProposals")) || []).filter((x: any) => x.by?.keyId === agent.id).map(({ by, ...x }: any) => x);
+      return json({ promotions: ((await setting("promos")) || []).map((p: any) => ({ id: p.id, name: p.name, url: p.url, active: p.active })), your_suggestions: mine });
+    }
     return json({ error: "Not found. Read the guide: GET " + BASE + "/guide" }, 404);
   } catch (e) {
     console.error(path, e);
