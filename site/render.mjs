@@ -12,6 +12,7 @@ function fixText(s) {
 }
 function localise(html) {
   if (!html) return '';
+  html = html.replace(/http:\/\/(www\.)?brvenikbrief\.com/g, 'https://$1brvenikbrief.com');
   html = html.replace(uploadRe, (m, p) => { uploads.add(p.split('?')[0]); return localImages ? p.split('?')[0] : m; });
   html = html.replace(/https?:\/\/(?:www\.)?brvenikbrief\.com\/author\/brveniklawaol-com\//g, '/author/andrea-brvenik/');
   html = html.replace(/(href=["'])https?:\/\/(?:www\.)?brvenikbrief\.com\//g, '$1/');
@@ -69,6 +70,7 @@ const fmt = (d) => d.toLocaleDateString('en-US', { year: 'numeric', month: 'long
 const ymd = (d) => [d.getUTCFullYear(), String(d.getUTCMonth() + 1).padStart(2, '0'), String(d.getUTCDate()).padStart(2, '0')];
 const dayUrl = (d) => '/' + ymd(d).join('/') + '/';
 const url = (p) => `/${p.slug}/`;
+const absUrl = (u) => !u ? '' : /^https?:/.test(u) ? u.replace(/^http:/, 'https:') : `${SRC}${u.startsWith('/') ? '' : '/'}${u}`;
 const get = (s) => bySlug.get(s);
 const pickList = (slugs) => (slugs || []).map(get).filter(Boolean);
 const inCat = (slug) => posts.filter(p => p.cats.some(c => c.slug === slug));
@@ -110,7 +112,7 @@ function subscribeForm() {
     <label>Phone Number<input type="tel" name="PHONE"></label>
     ${mc.bot ? `<div aria-hidden="true" style="position:absolute;left:-5000px"><input type="text" name="${mc.bot}" tabindex="-1" value=""></div>` : ''}
     <button type="submit" class="btn-red">Subscribe</button></form>`;
-  return `<p><a class="btn-red" href="http://eepurl.com/4Xl7ZEO1DW" target="_blank" rel="noopener">Open the signup form</a></p>`;
+  return `<p><a class="btn-red" href="https://eepurl.com/4Xl7ZEO1DW" target="_blank" rel="noopener">Open the signup form</a></p>`;
 }
 
 const navItems = (() => {
@@ -123,12 +125,13 @@ const navItems = (() => {
   }
   return items;
 })();
-function layout({ title, desc = cfg.tagline, body, active = '/' }) {
+function layout({ title, desc = cfg.tagline, body, active = '/', path = '', image = '', type = 'website' }) {
   const t = title ? `${plain(title)} – ${cfg.name}` : `${cfg.name} – ${cfg.tagline}`;
   const ticker = posts.slice(0, 10).map(p => `<a href="${url(p)}">${p.title}</a>`).join('');
   const beyond = inCat(cfg.home.beyondCategory).slice(0, 2);
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${t}</title><meta name="description" content="${attr(desc)}">${NOINDEX ? '<meta name="robots" content="noindex,nofollow">' : ''}
+${path ? `<link rel="canonical" href="${SRC}${path}">` : ''}<meta property="og:site_name" content="${attr(cfg.name)}"><meta property="og:type" content="${type}"><meta property="og:title" content="${attr(title ? plain(title) : cfg.name)}"><meta property="og:description" content="${attr(desc)}">${path ? `<meta property="og:url" content="${SRC}${path}">` : ''}${image ? `<meta property="og:image" content="${attr(image)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${attr(image)}">` : '<meta name="twitter:card" content="summary">'}<meta name="twitter:site" content="@TheBrvenikBrief"><meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Oswald:wght@400;500;700&family=PT+Serif:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/style.css"><script>try{if(localStorage.getItem('bb-dark')==='1')document.documentElement.classList.add('dark')}catch(e){}</script></head>
@@ -171,7 +174,7 @@ ${section("Editor's Pick", `<div class="picks">${picks.map((p, i) => card(p, { e
 ${section('Latest Stories', `<div class="grid-3 latest">${posts.slice(0, 6).map(p => card(p, { size: 'medium', ex: true, badge: true })).join('')}</div>`)}
 ${promos.filter(x => !x.slots || x.slots.includes('home')).length ? section('From the IntexiaU Network', `<div class="promo-grid">${promos.filter(x => !x.slots || x.slots.includes('home')).slice(0, 6).map(x => promoCard(x)).join('')}</div>`, 'network') : ''}
 ${section('Ideas and Innovation', `<div class="ideas">${card(ideaF, { overlay: true, ex: true, h: 'h2', size: 'full', cls: 'big' })}<div class="ideas-list">${ideaL.map(p => `<h3><a href="${url(p)}">${p.title}</a></h3>`).join('')}</div></div>`)}`;
-  put('/', layout({ body }));
+  put('/', layout({ body, path: '/' }));
 }
 
 function videoEmbed(v) {
@@ -213,7 +216,7 @@ ${pc.length ? `<section class="comments"><h2>${pc.length} ${pc.length === 1 ? 'C
 </article>
 <nav class="postnav">${prev ? `<a class="prev" href="${url(prev)}"><span>Previous post</span>${prev.title}</a>` : '<span></span>'}${next ? `<a class="next" href="${url(next)}"><span>Next post</span>${next.title}</a>` : '<span></span>'}</nav>
 ${section('More Stories', `<div class="grid-3">${more.map(x => card(x, { size: 'medium' })).join('')}</div>`)}`;
-  put(url(p), layout({ title: p.title, desc: excerpt(p, 30), body, active: cat ? `/category/${cat.slug}/` : '' }));
+  put(url(p), layout({ title: p.title, desc: excerpt(p, 30), body, active: cat ? `/category/${cat.slug}/` : '', path: url(p), image: p.img ? absUrl(p.img.full) : '', type: 'article' }));
 });
 
 // WordPress pages (if any) at their own slugs
@@ -240,7 +243,7 @@ function archive(base, title, list, kind) {
     const slice = list.slice(i * per, i * per + per);
     const pager = n > 1 ? `<nav class="pager">${i > 0 ? `<a href="${i === 1 ? base : `${base}page/${i}/`}">← Newer</a>` : ''}${i < n - 1 ? `<a href="${base}page/${i + 2}/">Older →</a>` : ''}</nav>` : '';
     const body = `<header class="archive-head"><span>${kind}</span><h1>${title}</h1></header>${slice.length ? `<div class="archive">${slice.map(p => card(p, { ex: true, size: 'medium', cls: 'row' })).join('')}</div>` : '<p class="empty">Nothing here yet.</p>'}${pager}`;
-    put(i === 0 ? base : `${base}page/${i + 1}/`, layout({ title, body, active: base }));
+    put(i === 0 ? base : `${base}page/${i + 1}/`, layout({ title, body, active: base, path: i === 0 ? base : `${base}page/${i + 1}/` }));
   }
 }
 for (const c of cats) archive(`/category/${c.slug}/`, c.name, inCat(c.slug), 'Category');
