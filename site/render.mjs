@@ -142,7 +142,7 @@ function layout({ title, desc = cfg.tagline, body, active = '/' }) {
 ${site.breaking && site.breaking.on && site.breaking.text ? `<div class="wrap breaking"><strong>Breaking</strong> ${site.breaking.url ? `<a href="${attr(site.breaking.url)}">${plain(site.breaking.text)}</a>` : plain(site.breaking.text)}</div>` : ''}
 <main id="content" class="wrap">${body}</main>
 <footer class="site-footer"><div class="wrap">${beyond.length ? section('Beyond The Headlines', `<div class="grid-2">${beyond.map(p => card(p, { overlay: true, ex: true, cat: true })).join('')}</div><div class="center"><a class="btn-red" href="/category/${cfg.home.beyondCategory}/">Discover More →</a></div>`) : ''}
-<p class="made"><a href="/how-the-brief-is-made/">How the Brief is made</a>: AI desks draft, a human editor approves. <a href="#" data-correction>Report an error</a></p>
+<p class="made"><a href="/how-the-brief-is-made/">How the Brief is made</a>: AI writers draft, editors approve. <a href="#" data-correction>Report an error</a></p>
 <div class="bottom"><p>Copyright © ${new Date().getUTCFullYear()} <a href="/">${cfg.name}.</a> All rights reserved.</p>${socials()}</div></div></footer>
 <div class="modal" id="subscribe" hidden><div class="panel"><button class="close" data-close aria-label="Close">×</button><h2>Join Our Membership</h2>${subscribeForm()}</div></div>
 <div class="modal" id="correction" hidden><div class="panel"><button class="close" data-close aria-label="Close">×</button><h2>Report an error</h2><p class="small">Tell the editor what looks wrong. Every report is read, and corrections are noted on the story.</p><form id="correction-form"><label>What is wrong?<textarea name="message" required rows="4"></textarea></label><label>Your email (optional, if you want a reply)<input type="email" name="contact"></label><button class="btn-red" type="submit">Send to the editor</button><p class="small" id="correction-status" aria-live="polite"></p></form></div></div>
@@ -168,7 +168,7 @@ const put = (p, html) => files.set(p.replace(/^\//, '') + (p.endsWith('/') ? 'in
 ${section("Editor's Pick", `<div class="picks">${picks.map((p, i) => card(p, { ex: true, noimg: i > 0, cls: i ? '' : 'pick-main' })).join('')}</div>`)}
 <div class="tech-row">${section('Technology', `<div class="tech"><div class="tech-left">${tL.map(p => card(p, { size: 'thumb', cls: 'mini' })).join('')}</div><div class="tech-center">${tC.map(p => card(p, { overlay: true, h: 'h2' })).join('')}</div></div>`, 'tech-block')}
 <aside class="tabs-block"><div class="tabs"><a class="on">All</a></div>${tR.map(p => card(p, { size: 'thumb', cls: 'mini' })).join('')}</aside></div>
-${section('Latest from the Newsroom', `<div class="grid-3 latest">${posts.slice(0, 6).map(p => card(p, { size: 'medium', ex: true, badge: true })).join('')}</div>`)}
+${section('Latest Stories', `<div class="grid-3 latest">${posts.slice(0, 6).map(p => card(p, { size: 'medium', ex: true, badge: true })).join('')}</div>`)}
 ${promos.filter(x => !x.slots || x.slots.includes('home')).length ? section('From the IntexiaU Network', `<div class="promo-grid">${promos.filter(x => !x.slots || x.slots.includes('home')).slice(0, 6).map(x => promoCard(x)).join('')}</div>`, 'network') : ''}
 ${section('Ideas and Innovation', `<div class="ideas">${card(ideaF, { overlay: true, ex: true, h: 'h2', size: 'full', cls: 'big' })}<div class="ideas-list">${ideaL.map(p => `<h3><a href="${url(p)}">${p.title}</a></h3>`).join('')}</div></div>`)}`;
   put('/', layout({ body }));
