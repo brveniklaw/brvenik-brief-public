@@ -152,7 +152,7 @@ function writeForm(p) {
   return `<h1>${p ? 'Edit story' : 'Write a story'}</h1><div class="card">
   <label class="f">Headline</label><input class="t" id="w-title" value="${h(p?.title || '')}">
   <label class="f">Summary (one sentence)</label><textarea class="t" id="w-dek" rows="2">${h(p?.dek || '')}</textarea>
-  <div class="two"><div><label class="f">Section</label><select class="t" id="w-desk">${d.map((x) => `<option value="${h(x.slug)}" ${p?.desk === x.slug || (!p?.desk && p?.category === x.category) ? 'selected' : ''}>${h(x.categoryName || x.name)}</option>`).join('')}<option value="" ${p && !p.desk && !d.some((x) => x.category === p.category) ? 'selected' : ''}>Keep current (${h(p?.category || 'none')})</option></select></div>
+  <div class="two"><div><label class="f">Section</label><select class="t" id="w-desk">${d.map((x) => `<option value="${h(x.slug)}" ${p?.desk === x.slug || (!p?.desk && p?.category === x.category) ? 'selected' : ''}>${h(x.categoryName || x.name)}</option>`).join('')}${(S.settings.wp?.cats || []).filter((c) => c.slug !== 'uncategorized' && !d.some((x) => x.category === c.slug)).map((c) => `<option value="cat:${h(c.slug)}" ${!p?.desk && p?.category === c.slug ? 'selected' : ''}>${h(String(c.name).replace(/&#8217;/g, '’').replace(/&amp;/g, '&'))}</option>`).join('')}<option value="" ${p && !p.desk && !d.some((x) => x.category === p.category) ? 'selected' : ''}>Keep current (${h(p?.category || 'none')})</option></select></div>
   <div><label class="f">Promotion inside the story</label><select class="t" id="w-promo"><option value="">Rotate automatically</option>${S.settings.promos.map((x) => `<option value="${h(x.id)}" ${p?.promo_id === x.id ? 'selected' : ''}>${h(x.name)}</option>`).join('')}</select></div></div>
   <label class="f">Key points (one per line, optional)</label><textarea class="t" id="w-kp">${h((p?.key_points || []).join('\n'))}</textarea>
   <label class="f">Why it matters (optional)</label><input class="t" id="w-why" value="${h(p?.why || '')}">
@@ -326,7 +326,7 @@ document.addEventListener('click', async (e) => {
       const deskSlug = $('#w-desk').value;
       const post = { id: editing || undefined, title: $('#w-title').value, dek: $('#w-dek').value, why: $('#w-why').value, key_points: $('#w-kp').value.split('\n').map((x) => x.trim()).filter(Boolean),
         body_html: $('#w-body').innerHTML, image, video, featured: $('#w-feat').checked, promo_id: $('#w-promo').value || null, authorName: editor() };
-      if (deskSlug) { post.desk = deskSlug; post.category = deskOf(deskSlug)?.category; }
+      if (deskSlug.startsWith('cat:')) post.category = deskSlug.slice(4); else if (deskSlug) { post.desk = deskSlug; post.category = deskOf(deskSlug)?.category; }
       const saved = (await api('save', { post })).post;
       if (ds.wsave === 'publish' && saved.status !== 'published') await api('status', { id: saved.id, status: 'published' });
       editing = null; toast(ds.wsave === 'publish' ? 'Published.' : 'Saved.'); await load(); go(ds.wsave === 'publish' ? 'stories' : 'queue');

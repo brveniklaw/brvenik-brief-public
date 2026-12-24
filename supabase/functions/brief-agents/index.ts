@@ -24,7 +24,7 @@ async function setting(key: string) { const [r] = await sql`select value from br
 const DEFAULT_DESKS = [
   { slug: "law-politics", name: "Law & Politics Desk", category: "lawandpolitics", categoryName: "Law & Politics", color: "#1f3a93", mode: "review" },
   { slug: "sports", name: "Sports Desk", category: "sports", categoryName: "Sports", color: "#0a7d3b", mode: "review" },
-  { slug: "technology", name: "Technology & AI Desk", category: "ai", categoryName: "AI", color: "#6b21a8", mode: "review" },
+  { slug: "technology", name: "Technology & AI Desk", category: "technology", categoryName: "Technology", color: "#6b21a8", mode: "review" },
   { slug: "business", name: "Business & Economy Desk", category: "business", categoryName: "Business & Economy", color: "#b45309", mode: "review" },
   { slug: "education", name: "Education Desk", category: "education", categoryName: "Education", color: "#0e7490", mode: "review" },
   { slug: "authorship", name: "Economic Authorship (editor only)", category: "economicauthorship", categoryName: "Economic Authorship", color: "#9f1239", mode: "off" },
