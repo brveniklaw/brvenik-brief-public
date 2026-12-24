@@ -125,7 +125,7 @@ const navItems = (() => {
   }
   return items;
 })();
-function layout({ title, desc = cfg.tagline, body, active = '/', path = '', image = '', type = 'website' }) {
+function layout({ title, desc = cfg.tagline, body, active = '', path = '', image = '', type = 'website' }) {
   const t = title ? `${plain(title)} – ${cfg.name}` : `${cfg.name} – ${cfg.tagline}`;
   const ticker = posts.slice(0, 10).map(p => `<a href="${url(p)}">${p.title}</a>`).join('');
   const beyond = inCat(cfg.home.beyondCategory).slice(0, 2);
@@ -174,7 +174,7 @@ ${section("Editor's Pick", `<div class="picks">${picks.map((p, i) => card(p, { e
 ${section('Latest Stories', `<div class="grid-3 latest">${posts.slice(0, 6).map(p => card(p, { size: 'medium', ex: true, badge: true })).join('')}</div>`)}
 ${promos.filter(x => !x.slots || x.slots.includes('home')).length ? section('From the IntexiaU Network', `<div class="promo-grid">${promos.filter(x => !x.slots || x.slots.includes('home')).slice(0, 6).map(x => promoCard(x)).join('')}</div>`, 'network') : ''}
 ${section('Ideas and Innovation', `<div class="ideas">${card(ideaF, { overlay: true, ex: true, h: 'h2', size: 'full', cls: 'big' })}<div class="ideas-list">${ideaL.map(p => `<h3><a href="${url(p)}">${p.title}</a></h3>`).join('')}</div></div>`)}`;
-  put('/', layout({ body, path: '/' }));
+  put('/', layout({ body, path: '/', active: '/' }));
 }
 
 function videoEmbed(v) {
