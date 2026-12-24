@@ -40,6 +40,6 @@ export async function GET(request) {
 async function siteData(request) {
   const snap = await dataClient(request).call('snapshot', { publishedOnly: true });
   const c = compose(snap);
-  return new Response(JSON.stringify({ rawPosts: c.rawPosts, cats: c.cats, tags: c.tags, extra: { promos: c.settings.promos, site: c.settings.site, desks: c.settings.desks } }),
+  return new Response(JSON.stringify({ rawPosts: c.rawPosts, cats: c.cats, tags: c.tags, extra: { promos: c.settings.promos, site: { ...c.settings.site, askEnabled: c.settings.site.askEnabled && c.settings.aiStatus?.ok !== false }, desks: c.settings.desks } }),
     { headers: { 'content-type': TYPES.json, 'cache-control': 'public, max-age=0, s-maxage=20, stale-while-revalidate=120' } });
 }

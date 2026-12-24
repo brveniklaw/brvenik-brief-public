@@ -9,6 +9,7 @@ import { command } from '../lib/command.mjs';
 import { hasAI, MODEL, via } from '../lib/claude.mjs';
 import * as A from '../lib/actions.mjs';
 
+const INTAKE = 'https://mdgapmgouvyaeykadyoz.supabase.co/functions/v1/brief-agents';
 const light = (p) => { const { raw, ...rest } = p; return rest; };
 
 export async function GET(request) {
@@ -34,6 +35,29 @@ export async function GET(request) {
     const a = await fetch(sig.publicUrl), b2 = await fetch(file.publicUrl);
     return json({ signedPut: put.status, signedGet: a.status, putFileGet: b2.status, publicUrl: sig.publicUrl });
   }
+  if (process.env.VERCEL_ENV === 'preview' && u.searchParams.get('test') === 'intake') {
+    // End-to-end check of the agent intake with a throwaway key, removed afterwards.
+    const { key, agent } = await A.createAgentKey(db, { name: 'Intake self-test', desks: ['technology'], dailyLimit: 2, editor: 'Claude (testing)' });
+    const out = {};
+    try {
+      const body = 'This is a short self-test story sent through the agent intake to check that stories arrive in the approval queue. '.repeat(14);
+      const sub = await fetch(INTAKE + '/stories', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({
+        title: 'Intake self-test story, please ignore', desk: 'technology', body_markdown: '## Test\n\n' + body + '\n\n- one\n- two',
+        sources: [{ title: 'Example one', publisher: 'Example', url: 'https://example.com/one' }, { title: 'Example two', publisher: 'Example', url: 'https://example.org/two' }], key_points: ['A', 'B'] }) });
+      out.submit = { status: sub.status, body: await sub.json() };
+      const bad = await fetch(INTAKE + '/stories', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'x', desk: 'sports' }) });
+      out.rejected = { status: bad.status, body: await bad.json() };
+      if (out.submit.body.id) { const st = await fetch(INTAKE + '/stories/' + out.submit.body.id, { headers: { authorization: 'Bearer ' + key } }); out.status = await st.json(); }
+      const dk = await fetch(INTAKE + '/desks', { headers: { authorization: 'Bearer ' + key } }); out.desks = (await dk.json()).desks?.length;
+      const nokey = await fetch(INTAKE + '/desks'); out.noKey = nokey.status;
+      const g = await fetch(INTAKE + '/guide'); out.guide = { status: g.status, start: (await g.text()).slice(0, 80) };
+      if (out.submit.body.id) { const p = await db.call('getPost', { id: out.submit.body.id }); out.saved = { status: p.status, author: p.author, words: p.body_html.length, image: p.image?.url }; await db.call('deletePost', { id: p.id }); }
+    } finally {
+      const S = await A.settings(db);
+      await db.call('setSetting', { key: 'agentKeys', value: S.agentKeys.filter((k) => k.id !== agent.id) });
+    }
+    return json(out);
+  }
   if (process.env.VERCEL_ENV === 'preview' && u.searchParams.get('test') === 'retry') {
     const p = await db.call('getPost', { id: u.searchParams.get('id') });
     if (!p || p.status !== 'failed') return json({ error: 'not a failed story' }, 400);
@@ -47,7 +71,8 @@ export async function GET(request) {
     return json(out);
   }
   const [snap, activity, feedback, jobs] = await Promise.all([db.call('snapshot', {}), db.call('activity', { limit: 60 }), db.call('feedback'), db.call('countJobsToday')]);
-  return json({ posts: snap.posts.map(light), settings: withDefaults(snap.settings), activity, feedback, jobsToday: jobs, ai: hasAI(), model: MODEL, via, wpImportedAt: snap.settings?.wp?.importedAt || null });
+  const settings = withDefaults(snap.settings); settings.agentKeys = settings.agentKeys.map(A.publicKey);
+  return json({ intake: INTAKE, posts: snap.posts.map(light), settings, activity, feedback, jobsToday: jobs, ai: hasAI(), model: MODEL, via, wpImportedAt: snap.settings?.wp?.importedAt || null });
 }
 
 export async function POST(request) {
@@ -77,6 +102,8 @@ export async function POST(request) {
       case 'add-desk': return json({ desk: await A.addDesk(db, { ...b.desk, editor }) });
       case 'import': return json({ count: await A.importWordPress(db, { data: b.data, editor }) });
       case 'upload': return json(await db.call('signUpload', { name: b.name, mime: b.mime }));
+      case 'agent-key': return json(await A.createAgentKey(db, { ...b.agent, editor }));
+      case 'agent-key-set': return json({ agent: await A.setAgentKey(db, { ...b.agent, editor }) });
       case 'feedback-status': await db.call('setFeedback', { id: b.id, status: b.status }); return json({ ok: true });
       case 'command': {
         const out = await command(db, { text: b.text, editor });

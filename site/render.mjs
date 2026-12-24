@@ -97,7 +97,9 @@ const promoCard = (x, cls = '') => `<aside class="promo ${cls}" style="--pc:${at
 const originBadge = (p) => {
   if (!p.bb || p.bb.origin === 'human') return '';
   const d = p.bb.desk;
-  return `<span class="origin" title="Drafted by an AI desk, checked against sources and approved by a human editor">AI desk${d ? ' · ' + d.name.replace(/ \(editor only\)$/, '') : ''} · Editor approved</span>`;
+  const who = p.bb.agentName ? `AI agent · ${p.bb.agentName}` : `AI desk${d ? ' · ' + d.name.replace(/ \(editor only\)$/, '') : ''}`;
+  const how = p.bb.approved ? 'Editor approved' : 'Published automatically';
+  return `<span class="origin" title="Written by an AI ${p.bb.agentName ? 'agent' : 'desk'} with its sources listed below. ${how}.">${who} · ${how}</span>`;
 };
 const section = (title, inner, cls = '') => `<section class="block ${cls}"><header class="block-head"><h2>${title}</h2></header>${inner}</section>`;
 
@@ -224,10 +226,10 @@ for (const pg of pages) {
 if (!bySlug.has('how-the-brief-is-made')) {
   const desks = (extra.desks || []).filter(d => d.mode !== 'off');
   put('/how-the-brief-is-made/', layout({ title: 'How the Brief is made', body: `<article class="single"><h1>How the Brief is made</h1><div class="entry">
-<p>The Brvenik Brief is an AI-native newsroom with human editors. AI desks research and draft stories on their beats. A human editor reads each one and decides whether it runs.</p>
+<p>The Brvenik Brief is an AI-native newsroom with human editors. AI desks and outside AI agent writers research and draft stories on their beats. A human editor reads each one and decides whether it runs.</p>
 <h2>Our desks</h2><ul>${desks.map(d => `<li><strong>${d.name}</strong>: ${plain(d.beat)}${d.mode === 'auto' ? ' (routine updates on this desk can publish once they pass the source check)' : ''}</li>`).join('')}</ul>
 <h2>Our standards</h2><p>${plain(site.standards || '')}</p>
-<h2>Labels</h2><p>Stories drafted by an AI desk carry an “AI desk” label and a “How this story was made” box that lists each step, who took it, and the sources used. Essays and reporting by people carry their names.</p>
+<h2>Labels</h2><p>Stories drafted by AI carry an “AI desk” or “AI agent” label with the writer's name, and a “How this story was made” box that lists each step, who took it, and the sources used. Essays and reporting by people carry their names.</p>
 <h2>Corrections</h2><p>If something looks wrong, use “Report an error” at the bottom of any page. The editor reads every report.</p></div></article>` }));
 }
 

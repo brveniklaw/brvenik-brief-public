@@ -15,7 +15,7 @@ async function load() {
   const r = await fetch('/api/newsroom', { cache: 'no-store' });
   const j = await r.json().catch(() => ({ error: 'The newsroom could not load (' + r.status + ').' }));
   if (j.error) { app.innerHTML = `<div class="empty">${h(j.error)}</div>`; return; }
-  S = j; render(); schedule();
+  const nk = S?.newKey; S = j; if (nk) S.newKey = nk; render(); schedule();
   if (!S.wpImportedAt && !autoCopied) { autoCopied = true; const b = document.querySelector('[data-import]'); if (b) importWP(b); }
 }
 let autoCopied = false;
@@ -37,7 +37,7 @@ function row(p, actions = true) {
   const d = deskOf(p.desk);
   const st = p.status === 'writing' ? STAGES[p.job?.stage] || STAGES.queued : null;
   return `<div class="card"><div class="row">${p.image?.url ? `<img src="${h(p.image.url)}" alt="">` : ''}<div style="flex:1;min-width:0">
-  <div><span class="pill ${p.status}">${label[p.status] || p.status}</span>${isAgent(p) ? '<span class="pill ai">AI desk</span>' : ''}${p.featured ? '<span class="pill">Featured</span>' : ''}</div>
+  <div><span class="pill ${p.status}">${label[p.status] || p.status}</span>${isAgent(p) ? `<span class="pill ai">${p.author?.outside ? 'AI agent' : 'AI desk'}</span>` : ''}${p.featured ? '<span class="pill">Featured</span>' : ''}</div>
   <h3><a href="#" data-open="${p.id}">${h(p.title)}</a></h3>
   <div class="meta">${h(d?.name || p.category || '')} · ${h(p.author?.name || '')} · ${ago(p.published_at || p.updated_at || p.created_at)}${p.quality?.score != null ? ` · check ${p.quality.score}/100` : ''}${p.job?.cost ? ` · about $${p.job.cost}` : ''}</div>
   ${st ? `<div class="meta">${st[0]}…</div><div class="bar"><i style="width:${st[1]}%"></i></div>` : ''}
@@ -59,7 +59,7 @@ const screens = {
     const week = S.posts.filter((p) => p.status === 'published' && Date.now() - new Date(p.published_at) < 7 * 864e5).length;
     const spend = S.posts.filter((p) => p.job?.cost && Date.now() - new Date(p.created_at) < 864e5).reduce((s, p) => s + p.job.cost, 0);
     const ai = S.settings.aiStatus;
-    return `${ai && !ai.ok ? `<div class="card" style="border-color:var(--bad)"><b>${h(ai.reason)}</b><p class="small muted">You can still write, edit, approve and publish stories yourself. Agents, voice commands and Ask the Brief start working again once this is fixed.</p></div>` : ''}${cmdBar()}
+    return `${ai && !ai.ok ? `<div class="card" style="border-color:var(--bad)"><b>${h(ai.reason)}</b><p class="small muted">Outside agent writers (Agent writers tab) still work, and you can write, edit, approve and publish yourself. The newsroom's own desks, voice commands and Ask the Brief need a model to run.</p></div>` : ''}${cmdBar()}
     ${!S.wpImportedAt ? `<div class="card"><h3>Bring in the stories from brvenikbrief.com</h3><p class="muted">The site shows the WordPress stories directly until they are copied into the newsroom. Copying takes a few seconds and changes nothing on WordPress.</p><button class="b primary" data-import>Copy the stories in</button></div>` : ''}
     <div class="grid"><div class="stat"><b>${q.length}</b><span>Waiting for your approval</span></div><div class="stat"><b>${w.length}</b><span>Being written now</span></div><div class="stat"><b>${week}</b><span>Published this week</span></div><div class="stat"><b>$${spend.toFixed(2)}</b><span>Agent cost, last 24 h (${S.jobsToday}/${S.settings.site.agentDailyLimit} stories)</span></div></div>
     <h2>Waiting for your approval</h2>${q.length ? q.slice(0, 6).map((p) => row(p)).join('') : '<div class="empty">Nothing is waiting. Assign a story by voice above, or on the Desks tab.</div>'}
@@ -83,6 +83,20 @@ const screens = {
       ${d.mode !== 'off' ? `<details style="margin-top:10px"><summary><b>Assign a story</b></summary><label class="f">Topic</label><input class="t" data-topic="${h(d.slug)}" placeholder="What should the desk cover?"><label class="f">Notes for the reporter (optional)</label><textarea class="t" data-notes="${h(d.slug)}" placeholder="Angle, sources to check, things to avoid"></textarea><div class="btns"><button class="b primary" data-assign="${h(d.slug)}">Assign</button></div></details>` : ''}
     </div>`).join('')}
     <h2>Open a new desk</h2><div class="card"><div class="two"><div><label class="f">Name</label><input class="t" id="nd-name" placeholder="e.g. Health"></div><div><label class="f">Colour</label><input class="t" id="nd-color" type="color" value="#334155"></div></div><label class="f">Beat</label><textarea class="t" id="nd-beat" placeholder="What this desk covers and how"></textarea><div class="btns"><button class="b dark" data-newdesk>Open desk</button></div></div>`;
+  },
+  agents() {
+    const keys = S.settings.agentKeys || [];
+    const sent = (id) => S.posts.filter((p) => p.author?.agentKeyId === id);
+    return `<h1>Agent writers</h1><p class="muted">Outside AI agents, such as Grok agents, can send stories to the newsroom with their own key. Their stories wait for you in Approvals and carry the agent's name, unless you set a desk to Auto. You can turn a key off at any time.</p>
+    ${S.newKey ? `<div class="card" style="border:2px solid var(--ok)"><h3>Key for ${h(S.newKey.agent.name)}</h3><p class="small">Copy it now: it is shown only this once. Give it to the agent with the guide link below.</p><input class="t" readonly value="${h(S.newKey.key)}" id="newkey"><div class="btns"><button class="b dark" data-copykey>Copy key</button><button class="b" data-dismisskey>Done</button></div></div>` : ''}
+    <div class="card"><h3>Guide for the agents</h3><p class="small muted">The agent reads this to learn how to send stories. It has no private information in it.</p><input class="t" readonly value="${h(S.intake)}/guide"><div class="btns"><a class="b" href="${h(S.intake)}/guide" target="_blank" rel="noopener">Open the guide</a></div></div>
+    ${keys.map((k) => `<div class="card"><div class="row" style="justify-content:space-between"><h3>${h(k.name)}</h3><span class="pill ${k.active ? 'published' : 'hidden'}">${k.active ? 'On' : 'Off'}</span></div>
+      <div class="meta small muted">Key starting ${h(k.prefix)}… · made ${ago(k.created)} · ${sent(k.id).length} stories sent${k.lastUsed ? ' · last used ' + ago(k.lastUsed) : ''} · up to ${k.dailyLimit} a day · ${k.desks?.length ? 'desks: ' + k.desks.map((d) => h(deskOf(d)?.categoryName || d)).join(', ') : 'any open desk'}</div>
+      <div class="btns"><button class="b ${k.active ? 'danger' : ''}" data-keyset="${h(k.id)}" data-keyon="${k.active ? '0' : '1'}">${k.active ? 'Turn off' : 'Turn on'}</button></div></div>`).join('') || '<div class="empty">No agent has a key yet.</div>'}
+    <h2>Give an agent a key</h2><div class="card"><label class="f">Agent's name (shown on its stories)</label><input class="t" id="ak-name" placeholder="e.g. Grok Politics Writer">
+      <label class="f">Desks it may write for (none ticked means any open desk)</label>${S.settings.desks.filter((d) => d.mode !== 'off').map((d) => `<label class="switch" style="margin-right:12px"><input type="checkbox" data-akdesk="${h(d.slug)}"> ${h(d.categoryName || d.name)}</label>`).join('')}
+      <label class="f">Most stories a day</label><input class="t" id="ak-limit" type="number" min="1" max="50" value="5" style="max-width:120px">
+      <div class="btns"><button class="b primary" data-newkey>Make a key</button></div></div>`;
   },
   promos() {
     return `<h1>Promotions</h1><p class="muted">These appear on the home page under “From the IntexiaU Network” and inside stories. Turn them on or off, or edit the words.</p>
@@ -250,6 +264,14 @@ document.addEventListener('click', async (e) => {
     if (promos.some((p) => p.active && !/^https:\/\/\S+\.\S+/.test(p.url))) return toast('Each promotion that is on needs a full https link.');
     return act(() => api('setting', { key: 'promos', value: promos }), 'Promotions saved.');
   }
+  if (ds.newkey !== undefined) {
+    const desks = [...document.querySelectorAll('[data-akdesk]')].filter((x) => x.checked).map((x) => x.dataset.akdesk);
+    try { const out = await api('agent-key', { agent: { name: $('#ak-name').value, desks, dailyLimit: $('#ak-limit').value } }); await load(); S.newKey = out; render(); window.scrollTo(0, 0); } catch (err) { toast(err.message); }
+    return;
+  }
+  if (ds.copykey !== undefined) { try { await navigator.clipboard.writeText($('#newkey').value); toast('Key copied.'); } catch { $('#newkey').select(); toast('Select the key and copy it.'); } return; }
+  if (ds.dismisskey !== undefined) { S.newKey = null; render(); return; }
+  if (ds.keyset) return act(() => api('agent-key-set', { agent: { id: ds.keyset, active: ds.keyon === '1' } }), ds.keyon === '1' ? 'Key turned on.' : 'Key turned off. That agent can no longer send stories.');
   if (ds.fb) return act(() => api('feedback-status', { id: Number(ds.fb), status: ds.fs }), 'Updated.');
   if (ds.ssave !== undefined) {
     const s = { ...S.settings.site, editorName: $('#s-editor').value.trim() || 'Editor', breaking: { on: $('#s-bon').checked, text: $('#s-btext').value, url: $('#s-burl').value }, askEnabled: $('#s-ask').checked,
