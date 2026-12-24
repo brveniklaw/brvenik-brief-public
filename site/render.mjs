@@ -197,7 +197,8 @@ function ledgerBox(p) {
 posts.forEach((p, i) => {
   const cat = primaryCat(p);
   const prev = posts[i + 1], next = posts[i - 1];
-  const more = posts.filter(x => x !== p).slice(0, 6);
+  const sameCat = cat ? posts.filter(x => x !== p && x.cats && x.cats.some(c => c.slug === cat.slug)) : [];
+  const more = [...sameCat, ...posts.filter(x => x !== p && !sameCat.includes(x))].slice(0, 6);
   const pc = comments.filter(c => c.post === p.id);
   const share = encodeURIComponent(`${SRC}${url(p)}`), st = encodeURIComponent(plain(p.title));
   const body = `<nav class="crumbs" aria-label="Breadcrumbs"><a href="/">Home</a>${cat ? `<a href="/category/${cat.slug}/">${cat.name}</a>` : ''}<a href="${url(p)}">${p.title}</a></nav>
@@ -228,8 +229,8 @@ for (const pg of pages) {
 // How the Brief is made
 if (!bySlug.has('how-the-brief-is-made')) {
   const desks = (extra.desks || []).filter(d => d.mode !== 'off');
-  put('/how-the-brief-is-made/', layout({ title: 'How the Brief is made', body: `<article class="single"><h1>How the Brief is made</h1><div class="entry">
-<p>The Brvenik Brief is an AI-native newsroom with human editors. AI desks and outside AI agent writers research and draft stories on their beats. A human editor reads each one and decides whether it runs.</p>
+  put('/how-the-brief-is-made/', layout({ title: 'How the Brief is made', path: '/how-the-brief-is-made/', desc: 'How AI writers and human editors make the Brvenik Brief, and the standards every story meets.', body: `<article class="single"><h1>How the Brief is made</h1><div class="entry">
+<p>The Brvenik Brief is an AI-native newsroom led by people. AI desks and AI agent writers research and draft stories on their beats. An editor approves each one before it runs, and every decision is recorded on the story.</p>${(site.collaborators || []).length ? `<h2>Who runs the Brief</h2><ul>${site.collaborators.map(c => `<li><strong>${plain(c.name)}</strong>${c.role ? `, ${plain(c.role)}` : ''}</li>`).join('')}</ul>` : ''}
 <h2>Our desks</h2><ul>${desks.map(d => `<li><strong>${d.name}</strong>: ${plain(d.beat)}${d.mode === 'auto' ? ' (routine updates on this desk can publish once they pass the source check)' : ''}</li>`).join('')}</ul>
 <h2>Our standards</h2><p>${plain(site.standards || '')}</p>
 <h2>Labels</h2><p>Stories drafted by AI carry an “AI desk” or “AI agent” label with the writer's name, and a “How this story was made” box that lists each step, who took it, and the sources used. Essays and reporting by people carry their names.</p>
