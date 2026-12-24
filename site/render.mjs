@@ -81,7 +81,7 @@ const icon = (name, size = 14) => name === 'linkedin'
 const socials = () => `<ul class="socials">${cfg.social.map(s => `<li><a href="${s.href}" target="_blank" rel="noopener" aria-label="${s.name}" style="background:${s.color}">${icon(s.icon)}</a></li>`).join('')}</ul>`;
 const meta = (p) => `<div class="meta"><a href="/author/${p.author.slug}/">${p.author.name}</a><span class="sep"></span><a href="${dayUrl(p.date)}"><time datetime="${p.dateRaw}">${fmt(p.date)}</time></a></div>`;
 const excerpt = (p, words = 32) => { const w = plain(p.excerpt).replace(/\[…\]|\[&hellip;\]|…$/g, '').split(' '); return w.slice(0, words).join(' ') + (w.length > words ? '…' : ''); };
-const imgTag = (p, size = 'medium', cls = '') => p.img ? `<img class="${cls}" src="${p.img[size]}" alt="${attr(p.img.alt || p.title)}" loading="lazy">` : `<div class="noimg ${cls}"></div>`;
+const imgTag = (p, size = 'medium', cls = '', eager = false) => p.img ? `<img class="${cls}" src="${p.img[size]}" alt="${attr(p.img.alt || p.title)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">` : `<div class="noimg ${cls}"></div>`;
 
 function card(p, opts = {}) {
   const { size = 'medium', ex = false, overlay = false, h = 'h3', cls = '' } = opts;
@@ -138,7 +138,7 @@ ${path ? `<link rel="canonical" href="${SRC}${path}">` : ''}<meta property="og:s
 <body data-ask="${site.askEnabled ? 1 : 0}"><a class="skip" href="#content">Skip to the content</a>
 <header class="site-header"><div class="wrap topbar"><div class="today" id="today"></div>${socials()}</div>
 <div class="wrap brand"><div class="logo"><a href="/">${cfg.name}</a></div><div class="tagline">${cfg.tagline}</div></div>
-<div class="wrap navrow"><button class="menu-btn" aria-label="Menu" data-menu>☰</button><nav aria-label="Horizontal"><ul>${navItems.map(n => `<li><a class="${n.href === active ? 'on' : ''}" href="${n.href}">${n.label}</a></li>`).join('')}</ul></nav>
+<div class="wrap navrow"><button class="menu-btn" aria-label="Menu" aria-expanded="false" data-menu>☰</button><nav aria-label="Horizontal"><ul>${navItems.map(n => `<li><a class="${n.href === active ? 'on' : ''}" href="${n.href}">${n.label}</a></li>`).join('')}</ul></nav>
 <div class="tools"><button class="mode" aria-label="Switch color mode" data-mode><span></span></button><button class="icon-btn" aria-label="Search" data-search><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2" fill="none"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2"/></svg></button>
 <button class="btn-red" data-subscribe><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M2 5h20v14H2z" opacity=".0"/><path fill="currentColor" d="M2 6l10 7 10-7v12H2zM2 5h20L12 12z"/></svg> Subscribe</button></div></div></header>
 <div class="wrap ticker"><span class="label">Top Stories ⚡</span><div class="track"><div class="run">${ticker}${ticker}</div></div></div>
@@ -166,7 +166,7 @@ const put = (p, html) => files.set(p.replace(/^\//, '') + (p.endsWith('/') ? 'in
   const picks = pickList(H.editorsPick).length ? pickList(H.editorsPick) : posts.slice(0, 3);
   const tL = pickList(H.technology.left), tC = pickList(H.technology.center), tR = pickList(H.technology.right);
   const ideaF = get(H.ideas.feature) || posts[0], ideaL = pickList(H.ideas.list);
-  const slider = `<div class="slider" data-slider>${slides.map((p, i) => `<article class="slide${i ? '' : ' on'}"><a class="thumb" href="${url(p)}">${imgTag(p, 'full')}</a><div class="box"><h2><a href="${url(p)}">${p.title}</a></h2>${meta(p)}<p>${excerpt(p, 26)}</p></div></article>`).join('')}<div class="arrows"><button aria-label="Previous Slide" data-prev>←</button><button aria-label="Next Slide" data-next>→</button></div></div>`;
+  const slider = `<div class="slider" data-slider>${slides.map((p, i) => `<article class="slide${i ? '' : ' on'}"><a class="thumb" href="${url(p)}">${imgTag(p, 'full', '', i === 0)}</a><div class="box"><h2><a href="${url(p)}">${p.title}</a></h2>${meta(p)}<p>${excerpt(p, 26)}</p></div></article>`).join('')}<div class="arrows"><button aria-label="Previous Slide" data-prev>←</button><button aria-label="Next Slide" data-next>→</button></div></div>`;
   const body = `<div class="hero">${slider}<div class="side">${side.map(p => card(p, { overlay: true })).join('')}</div></div>
 ${section("Editor's Pick", `<div class="picks">${picks.map((p, i) => card(p, { ex: true, noimg: i > 0, cls: i ? '' : 'pick-main' })).join('')}</div>`)}
 <div class="tech-row">${section('Technology', `<div class="tech"><div class="tech-left">${tL.map(p => card(p, { size: 'thumb', cls: 'mini' })).join('')}</div><div class="tech-center">${tC.map(p => card(p, { overlay: true, h: 'h2' })).join('')}</div></div>`, 'tech-block')}
@@ -202,7 +202,7 @@ posts.forEach((p, i) => {
   const pc = comments.filter(c => c.post === p.id);
   const share = encodeURIComponent(`${SRC}${url(p)}`), st = encodeURIComponent(plain(p.title));
   const body = `<nav class="crumbs" aria-label="Breadcrumbs"><a href="/">Home</a>${cat ? `<a href="/category/${cat.slug}/">${cat.name}</a>` : ''}<a href="${url(p)}">${p.title}</a></nav>
-<article class="single" data-slug="${p.slug}">${p.img ? `<figure class="hero-img"><img src="${p.img.full}" alt="${attr(p.img.alt || p.title)}"></figure>` : ''}
+<article class="single" data-slug="${p.slug}">${p.img ? `<figure class="hero-img"><img src="${p.img.full}" alt="${attr(p.img.alt || p.title)}" fetchpriority="high"></figure>` : ''}
 ${cat ? `<a class="pill" href="/category/${cat.slug}/">${cat.name}</a>` : ''}<h1>${p.title}</h1>${p.bb && p.bb.origin !== 'human' && plain(p.excerpt) ? `<p class="dek">${plain(p.excerpt)}</p>` : ''}${meta(p)}
 <div class="article-tools">${originBadge(p)}<button class="listen" data-listen type="button" aria-label="Listen to this story">▶ Listen</button></div>
 ${p.bb && p.bb.keyPoints && p.bb.keyPoints.length ? `<section class="keypoints"><h2>The short version</h2><ul>${p.bb.keyPoints.map(k => `<li>${plain(k)}</li>`).join('')}</ul>${p.bb.why ? `<p class="why"><strong>Why it matters:</strong> ${plain(p.bb.why)}</p>` : ''}</section>` : ''}

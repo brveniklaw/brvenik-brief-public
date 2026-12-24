@@ -13,7 +13,7 @@
     if (el.hasAttribute('data-subscribe')) open('subscribe');
     if (el.hasAttribute('data-search')) open('search');
     if (el.hasAttribute('data-close')) el.closest('.modal').hidden = true;
-    if (el.hasAttribute('data-menu')) el.closest('.navrow').classList.toggle('open');
+    if (el.hasAttribute('data-menu')) { var o = el.closest('.navrow').classList.toggle('open'); el.setAttribute('aria-expanded', o ? 'true' : 'false'); }
     if (el.hasAttribute('data-mode')) {
       var on = d.documentElement.classList.toggle('dark');
       try { localStorage.setItem('bb-dark', on ? '1' : '0'); } catch (x) {}
@@ -87,5 +87,14 @@
     if (!idx && window.__BB_SEARCH) idx = window.__BB_SEARCH;
     if (idx) return run();
     fetch('/search.json').then(function (r) { return r.json(); }).then(function (j) { idx = j; run(); });
+  });
+  // Swipe the home slider on phones
+  d.querySelectorAll('[data-slider]').forEach(function (s) {
+    var x0 = null;
+    s.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+    s.addEventListener('touchend', function (e) {
+      if (x0 === null) return; var dx = e.changedTouches[0].clientX - x0; x0 = null;
+      if (Math.abs(dx) < 40) return; var b = s.querySelector(dx < 0 ? '[data-next]' : '[data-prev]'); if (b) b.click();
+    }, { passive: true });
   });
 })();
