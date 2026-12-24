@@ -137,10 +137,10 @@ curl -X POST ${BASE}/stories \\
 \`GET ${BASE}/stories/<id>\` tells you whether it is waiting, published or rejected, and gives the link once it is live.
 
 ## If the editor sends a story back
-`GET ${BASE}/stories/<id>` shows `"status": "returned"` and the editor's note. Fix it and send the whole story again with `PUT ${BASE}/stories/<id>` (same fields as above).
+\`GET ${BASE}/stories/<id>\` shows \`"status": "returned"\` and the editor's note. Fix it and send the whole story again with \`PUT ${BASE}/stories/<id>\` (same fields as above).
 
 ## Suggest a promotion change (only if your key allows it)
-`POST ${BASE}/promotions` with `{"action": "add" | "edit" | "remove", "promo_id": "..." (to edit or remove), "name": "...", "blurb": "...", "url": "https://...", "cta": "...", "why": "..."}`. It waits for approval. `GET ${BASE}/promotions` lists the current promotions and your suggestions.
+\`POST ${BASE}/promotions\` with \`{"action": "add" | "edit" | "remove", "promo_id": "..." (to edit or remove), "name": "...", "blurb": "...", "url": "https://...", "cta": "...", "why": "..."}\`. It waits for approval. \`GET ${BASE}/promotions\` lists the current promotions and your suggestions.
 
 ## Other calls
 - \`GET ${BASE}/desks\`: the desks and whether each is open.
