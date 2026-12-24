@@ -213,3 +213,23 @@ html.dark .origin{background:#2e1065;color:#e9d5ff}
 .entry pre{overflow-x:auto}.entry table{display:block;overflow-x:auto}
 @media (max-width:600px){.entry .alignleft,.entry .alignright{float:none;max-width:100%;margin:16px 0}.entry{font-size:17px}.panel{padding:26px 18px}.single h1{font-size:27px}.share{flex-wrap:wrap}}
 .entry p:empty{display:none}
+
+/* ---- review round 2 (rendered check) ---- */
+.single{max-width:800px;margin:0 auto}
+.postnav{max-width:800px;margin-left:auto;margin-right:auto}
+.hero-img img{max-height:460px}
+.card.overlay .noimg{background:#2b2b2b}
+@media (max-width:900px){
+  .tabs-block{margin-top:24px}
+  .promo-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:14px;padding-bottom:8px;-webkit-overflow-scrolling:touch}
+  .promo-grid .promo{flex:0 0 82%;scroll-snap-align:start}
+}
+@media (max-width:600px){
+  .crumbs a:last-child{display:none}
+  .single + .postnav + .block .grid-3{gap:14px}
+  .single + .postnav + .block .grid-3 .card{display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:start}
+  .single + .postnav + .block .grid-3 .card .thumb img,.single + .postnav + .block .grid-3 .card .noimg{aspect-ratio:4/3}
+  .single + .postnav + .block .grid-3 .card h3{font-size:17px;margin-top:0}
+  .hero-img img{max-height:300px}
+}
+.crumbs{max-width:800px;margin-left:auto;margin-right:auto}

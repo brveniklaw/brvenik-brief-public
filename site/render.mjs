@@ -170,7 +170,7 @@ const put = (p, html) => files.set(p.replace(/^\//, '') + (p.endsWith('/') ? 'in
   const body = `<div class="hero">${slider}<div class="side">${side.map(p => card(p, { overlay: true })).join('')}</div></div>
 ${section("Editor's Pick", `<div class="picks">${picks.map((p, i) => card(p, { ex: true, noimg: i > 0, cls: i ? '' : 'pick-main' })).join('')}</div>`)}
 <div class="tech-row">${section('Technology', `<div class="tech"><div class="tech-left">${tL.map(p => card(p, { size: 'thumb', cls: 'mini' })).join('')}</div><div class="tech-center">${tC.map(p => card(p, { overlay: true, h: 'h2' })).join('')}</div></div>`, 'tech-block')}
-<aside class="tabs-block"><div class="tabs"><a class="on">All</a></div>${tR.map(p => card(p, { size: 'thumb', cls: 'mini' })).join('')}</aside></div>
+<aside class="tabs-block" aria-label="Recent stories"><div class="tabs"><a class="on">Recent</a></div>${tR.map(p => card(p, { size: 'thumb', cls: 'mini' })).join('')}</aside></div>
 ${section('Latest Stories', `<div class="grid-3 latest">${posts.slice(0, 6).map(p => card(p, { size: 'medium', ex: true, badge: true })).join('')}</div>`)}
 ${promos.filter(x => !x.slots || x.slots.includes('home')).length ? section('From the IntexiaU Network', `<div class="promo-grid">${promos.filter(x => !x.slots || x.slots.includes('home')).slice(0, 6).map(x => promoCard(x)).join('')}</div>`, 'network') : ''}
 ${section('Ideas and Innovation', `<div class="ideas">${card(ideaF, { overlay: true, ex: true, h: 'h2', size: 'full', cls: 'big' })}<div class="ideas-list">${ideaL.map(p => `<h3><a href="${url(p)}">${p.title}</a></h3>`).join('')}</div></div>`)}`;
