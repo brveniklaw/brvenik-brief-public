@@ -79,10 +79,14 @@ export async function GET(request) {
       out.sendBack = (await call(e.key, 'POST', `/stories/${storyId}/decision`, { decision: 'send-back', note: 'Add a third source, please.' })).body;
       out.writerSeesNote = (await call(w.key, 'GET', `/stories/${storyId}`)).body?.editor_note;
       out.revise = (await call(w.key, 'PUT', `/stories/${storyId}`, { ...story, sources: [...story.sources, { title: 'Three', url: 'https://example.net/3' }] })).body?.status;
-      out.approve = (await call(e.key, 'POST', `/stories/${storyId}/decision`, { decision: 'approve', note: 'Good.' })).body;
-      const p = await db.call('getPost', { id: storyId }); out.ledger = (p.ledger || []).map((l) => `${l.who}: ${l.what}`);
-      const prop = await call(w.key, 'POST', '/promotions', { action: 'edit', promo_id: 'institute', blurb: 'Self-test wording, should be declined.', why: 'test' }); propId = prop.body?.id; out.promoSuggest = prop.status;
-      out.promoDecline = (await call(e.key, 'POST', `/promotions/${propId}/decision`, { decision: 'decline', note: 'test' })).body;
+      out.select = (await call(e.key, 'POST', `/stories/${storyId}/decision`, { decision: 'approve', note: 'Good.' })).body;
+      const p = await db.call('getPost', { id: storyId }); out.statusAfterSelect = p.status; out.selectedBy = p.job?.selected?.by; out.ledger = (p.ledger || []).map((l) => `${l.who}: ${l.what}`);
+      out.leftEditorQueue = !(await call(e.key, 'GET', '/queue')).body?.stories?.some((s) => s.id === storyId);
+      out.selectAgain = (await call(e.key, 'POST', `/stories/${storyId}/decision`, { decision: 'select' })).status;
+      const promosBefore = JSON.stringify((await A.settings(db)).promos);
+      const prop = await call(w.key, 'POST', '/promotions', { action: 'edit', promo_id: 'institute', blurb: 'Self-test wording, never applied.', why: 'test' }); propId = prop.body?.id; out.promoSuggest = prop.status;
+      out.promoRecommend = (await call(e.key, 'POST', `/promotions/${propId}/decision`, { decision: 'approve', note: 'test' })).body;
+      out.promosUnchanged = JSON.stringify((await A.settings(db)).promos) === promosBefore;
       await A.setChiefEditor(db, { on: false, editor: 'Claude (testing)' });
       out.editorAfterOff = (await call(e.key, 'GET', '/queue')).status;
     } catch (err) { out.error = String(err?.message || err); }

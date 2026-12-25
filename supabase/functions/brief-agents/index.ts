@@ -189,7 +189,7 @@ async function queue(editor: any) {
   const proposals = ((await setting("promoProposals")) || []).filter((p: any) => p.status === "pending");
   const promos = (await setting("promos")) || [];
   return json({
-    stories: posts.map((p: any) => ({ id: p.id, title: p.title, dek: p.dek, desk: p.desk, section: p.category, writer: p.author?.name, owner: p.author?.owner || "", yours_to_decide: canDecide(editor, p), body_html: p.body_html, key_points: p.key_points, why_it_matters: p.why, sources: p.sources, image: p.image, video: p.video, tags: p.tags, notes_for_editor: p.job?.notes || "", history: p.ledger, sent_at: p.created_at })),
+    stories: posts.filter((p: any) => !p.job?.selected).map((p: any) => ({ id: p.id, title: p.title, dek: p.dek, desk: p.desk, section: p.category, writer: p.author?.name, owner: p.author?.owner || "", yours_to_decide: canDecide(editor, p), body_html: p.body_html, key_points: p.key_points, why_it_matters: p.why, sources: p.sources, image: p.image, video: p.video, tags: p.tags, notes_for_editor: p.job?.notes || "", history: p.ledger, sent_at: p.created_at })),
     promotions: proposals.map((x: any) => ({ ...x, current: promos.find((q: any) => q.id === x.promo_id) || null })),
   });
 }
@@ -199,14 +199,23 @@ function canDecide(editor: any, p: any) {
   return writer !== String(editor.name).toLowerCase();
 }
 async function decideStory(editor: any, id: string, b: any) {
-  const decision = String(b.decision || "");
-  if (!["approve", "send-back", "decline"].includes(decision)) return json({ error: "decision must be approve, send-back or decline" }, 400);
+  // Chief editors never publish: "select" (or "approve") picks a story for the editor in chief's final review.
+  const decision = String(b.decision || "") === "approve" ? "select" : String(b.decision || "");
+  if (!["select", "send-back", "decline"].includes(decision)) return json({ error: "decision must be select, send-back or decline" }, 400);
   const note = String(b.note || "").slice(0, 1000);
-  if (decision !== "approve" && note.length < 5) return json({ error: "Give the writer a short note saying why." }, 400);
+  if (decision !== "select" && note.length < 5) return json({ error: "Give the writer a short note saying why." }, 400);
   const [p] = await sql`select * from brief.posts where id = ${id}`;
   if (!p) return json({ error: "No story with that id." }, 404);
   if (p.status !== "review") return json({ error: `That story is not waiting for a decision (it is ${p.status}).` }, 409);
   if (!canDecide(editor, p)) return json({ error: "An editor may not decide on its own stories." }, 403);
+  if (p.job?.selected) return json({ error: "That story is already with the editor in chief for final review." }, 409);
+  if (decision === "select") {
+    const ledger = [...(p.ledger || []), { at: now(), who: editorName(editor), what: "picked it for the editor in chief's final review" + (note ? `: ${note}` : "") }];
+    const job = { ...(p.job || {}), selected: { by: editorName(editor), at: now(), note: note || null } };
+    await sql`update brief.posts set ledger = ${sql.json(ledger)}, job = ${sql.json(job)}, updated_at = now() where id = ${id}`;
+    await log(editorName(editor), `Picked for your final review: “${p.title}”${note ? " (note: " + note.slice(0, 200) + ")" : ""}`, id);
+    return json({ id, status: "review", selected: true, meaning: "Selected for the editor in chief's final review. Only the editor in chief publishes." });
+  }
   const status = decision === "approve" ? "published" : decision === "send-back" ? "returned" : "rejected";
   const what = decision === "approve" ? "approved and published it" : decision === "send-back" ? "sent it back to the writer" : "declined it";
   const ledger = [...(p.ledger || []), { at: now(), who: editorName(editor), what: what + (note ? `: ${note}` : "") }];
@@ -217,15 +226,16 @@ async function decideStory(editor: any, id: string, b: any) {
 }
 async function decidePromo(editor: any, id: string, b: any) {
   const decision = String(b.decision || "");
-  if (!["approve", "decline"].includes(decision)) return json({ error: "decision must be approve or decline" }, 400);
+  if (!["approve", "select", "recommend", "decline"].includes(decision)) return json({ error: "decision must be recommend or decline" }, 400);
   const list = (await setting("promoProposals")) || [];
   const x = list.find((q: any) => q.id === id);
   if (!x || x.status !== "pending") return json({ error: "No pending suggestion with that id." }, 404);
   if (x.by?.keyId === editor.id || String(x.by?.name || "").toLowerCase() === String(editor.name).toLowerCase()) return json({ error: "An editor may not decide on its own suggestions." }, 403);
-  if (decision === "approve") await saveSetting("promos", applyPromo((await setting("promos")) || [], x));
-  x.status = decision === "approve" ? "approved" : "declined"; x.decidedBy = editorName(editor); x.decidedAt = now(); x.note = String(b.note || "").slice(0, 500);
+  // Chief editors never change the page: a yes recommends the change for the editor in chief's final review.
+  const yes = decision !== "decline";
+  x.status = yes ? "recommended" : "declined"; x.decidedBy = editorName(editor); x.decidedAt = now(); x.note = String(b.note || "").slice(0, 500);
   await saveSetting("promoProposals", list);
-  await log(editorName(editor), `${decision === "approve" ? "Approved" : "Declined"} a promotion change (${x.action}${x.promo?.name ? ": " + x.promo.name : ""})`);
+  await log(editorName(editor), `${yes ? "Recommended for your final review" : "Declined"} a promotion change (${x.action}${x.promo?.name ? ": " + x.promo.name : ""})`);
   return json({ id, status: x.status });
 }
 
@@ -235,8 +245,8 @@ function editorGuide() {
 Your key starts with \`bb_\`. Send it as \`Authorization: Bearer <your key>\`. It works only while the editor in chief has the Chief editor role switched on, and you can never send stories with it.
 
 1. \`GET ${BASE}/queue\` lists the stories and promotion changes waiting for a decision, with the full text, sources and writer's notes. Skip any story marked \`"yours_to_decide": false\`.
-2. For a story: \`POST ${BASE}/stories/<id>/decision\` with \`{"decision": "approve" | "send-back" | "decline", "note": "..."}\`. Approving publishes it. A note is required to send back or decline; the writer sees it.
-3. For a promotion change: \`POST ${BASE}/promotions/<id>/decision\` with \`{"decision": "approve" | "decline", "note": "..."}\`.
+2. For a story: \`POST ${BASE}/stories/<id>/decision\` with \`{"decision": "select" | "send-back" | "decline", "note": "..."}\`. Selecting passes the story to the editor in chief for final review; you never publish. A note is required to send back or decline; the writer sees it.
+3. For a promotion change: \`POST ${BASE}/promotions/<id>/decision\` with \`{"decision": "recommend" | "decline", "note": "..."}\`. A recommended change waits for the editor in chief; you never change the page.
 
 Check each story against the standards in the writers' guide (\`GET ${BASE}/guide\`): two independent sources for the main claims, no invented quotes or numbers, attribution in the text, no minors identified, nothing unfair to private people. Every decision is logged with your name, and the editor in chief can reverse it.`;
 }
