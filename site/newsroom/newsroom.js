@@ -118,7 +118,7 @@ const screens = {
       <div class="btns"><button class="b primary" data-newkey>Make a key</button></div></div>`;
   },
   promos() {
-    return `<h1>Promotions</h1><p class="muted">These appear on the home page under “From the IntexiaU Network” and inside stories. Turn them on or off, or edit the words.</p>
+    return `<h1>Promotions</h1><p class="muted">Your projects appear only as clearly labeled advertisements: on the home page under “Sponsored: The IntexiaU Network” and in an ad slot below each story, never inside the story text. Turn them on or off, or edit the words.</p>
     ${S.settings.promos.map((p, i) => `<div class="card promo-row" style="--c:${h(p.color)}"><div class="row" style="justify-content:space-between"><h3>${h(p.name)}</h3><label class="switch"><input type="checkbox" data-pon="${i}" ${p.active ? 'checked' : ''}> On</label></div>
       <details><summary class="small">Edit</summary><label class="f">Name</label><input class="t" data-pf="${i}:name" value="${h(p.name)}"><label class="f">Text</label><textarea class="t" data-pf="${i}:blurb">${h(p.blurb)}</textarea>
       <div class="two"><div><label class="f">Link (https)</label><input class="t" data-pf="${i}:url" value="${h(p.url)}"></div><div><label class="f">Button words</label><input class="t" data-pf="${i}:cta" value="${h(p.cta)}"></div></div>

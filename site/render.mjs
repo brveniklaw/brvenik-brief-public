@@ -95,7 +95,7 @@ const promoFor = (slot, i = 0, pick) => {
   if (!list.length) return null;
   return (pick && list.find(x => x.id === pick)) || list[i % list.length];
 };
-const promoCard = (x, cls = '') => `<aside class="promo ${cls}" style="--pc:${attr(x.color || '#111')}"><span class="promo-label">From the IntexiaU network</span><h3><a href="${attr(x.url)}" target="_blank" rel="noopener">${x.name}</a></h3><p>${x.blurb || ''}</p><a class="promo-cta" href="${attr(x.url)}" target="_blank" rel="noopener">${x.cta || 'Learn more'} →</a></aside>`;
+const promoCard = (x, cls = '') => `<aside class="promo ${cls}" style="--pc:${attr(x.color || '#111')}"><span class="promo-label">Advertisement · IntexiaU network</span><h3><a href="${attr(x.url)}" target="_blank" rel="noopener">${x.name}</a></h3><p>${x.blurb || ''}</p><a class="promo-cta" href="${attr(x.url)}" target="_blank" rel="noopener">${x.cta || 'Learn more'} →</a></aside>`;
 const originBadge = (p) => {
   if (!p.bb || p.bb.origin === 'human') return '';
   const d = p.bb.desk;
@@ -172,7 +172,7 @@ ${section("Editor's Pick", `<div class="picks">${picks.map((p, i) => card(p, { e
 <div class="tech-row">${section('Technology', `<div class="tech"><div class="tech-left">${tL.map(p => card(p, { size: 'thumb', cls: 'mini' })).join('')}</div><div class="tech-center">${tC.map(p => card(p, { overlay: true, h: 'h2' })).join('')}</div></div>`, 'tech-block')}
 <aside class="tabs-block" aria-label="Recent stories"><div class="tabs"><a class="on">Recent</a></div>${tR.map(p => card(p, { size: 'thumb', cls: 'mini' })).join('')}</aside></div>
 ${section('Latest Stories', `<div class="grid-3 latest">${posts.slice(0, 6).map(p => card(p, { size: 'medium', ex: true, badge: true })).join('')}</div>`)}
-${promos.filter(x => !x.slots || x.slots.includes('home')).length ? section('From the IntexiaU Network', `<div class="promo-grid">${promos.filter(x => !x.slots || x.slots.includes('home')).slice(0, 6).map(x => promoCard(x)).join('')}</div>`, 'network') : ''}
+${promos.filter(x => !x.slots || x.slots.includes('home')).length ? section('Sponsored: The IntexiaU Network', `<div class="promo-grid">${promos.filter(x => !x.slots || x.slots.includes('home')).slice(0, 6).map(x => promoCard(x)).join('')}</div>`, 'network') : ''}
 ${section('Ideas and Innovation', `<div class="ideas">${card(ideaF, { overlay: true, ex: true, h: 'h2', size: 'full', cls: 'big' })}<div class="ideas-list">${ideaL.map(p => `<h3><a href="${url(p)}">${p.title}</a></h3>`).join('')}</div></div>`)}`;
   put('/', layout({ body, path: '/', active: '/' }));
 }
@@ -210,11 +210,11 @@ ${videoEmbed(p.bb && p.bb.video)}
 <div class="entry">${p.content}</div>
 ${p.bb && p.bb.sources && p.bb.sources.length ? `<section class="sources"><h2>Sources</h2><ol>${p.bb.sources.map(x => `<li><a href="${attr(x.url)}" target="_blank" rel="noopener nofollow">${plain(x.title || x.url)}</a>${x.publisher ? ` <span>${plain(x.publisher)}</span>` : ''}</li>`).join('')}</ol></section>` : ''}
 ${ledgerBox(p)}
-${(() => { const x = promoFor('article', i, p.bb && p.bb.promoId); return x ? promoCard(x, 'in-article') : ''; })()}
 <div class="share"><a href="https://www.facebook.com/sharer/sharer.php?u=${share}" target="_blank" rel="noopener">Facebook</a><a href="https://x.com/intent/post?url=${share}&text=${st}" target="_blank" rel="noopener">X</a><a href="https://www.linkedin.com/sharing/share-offsite/?url=${share}" target="_blank" rel="noopener">LinkedIn</a><a href="mailto:?subject=${st}&body=${share}">Email</a><button data-copy="${SRC}${url(p)}">Copy Link</button></div>
 ${p.tags.length ? `<div class="tags">In ${p.tags.map(t => `<a href="/tag/${t.slug}/">#${String(t.name).replace(/^#/, '')}</a>`).join(' ')}</div>` : ''}
 ${pc.length ? `<section class="comments"><h2>${pc.length} ${pc.length === 1 ? 'Comment' : 'Comments'}</h2>${pc.map(c => `<div class="comment"><strong>${c.name}</strong> <span>${fmt(c.date)}</span>${c.html}</div>`).join('')}</section>` : ''}
 </article>
+${(() => { const x = promoFor('article', i, p.bb && p.bb.promoId); return x ? `<div class="ad-slot">${promoCard(x, 'in-article')}</div>` : ''; })()}
 <nav class="postnav">${prev ? `<a class="prev" href="${url(prev)}"><span>Previous post</span>${prev.title}</a>` : '<span></span>'}${next ? `<a class="next" href="${url(next)}"><span>Next post</span>${next.title}</a>` : '<span></span>'}</nav>
 ${section('More Stories', `<div class="grid-3">${more.map(x => card(x, { size: 'medium' })).join('')}</div>`)}`;
   put(url(p), layout({ title: p.title, desc: excerpt(p, 30), body, active: cat ? `/category/${cat.slug}/` : '', path: url(p), image: p.img ? absUrl(p.img.full) : '', type: 'article' }));

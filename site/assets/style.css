@@ -226,10 +226,11 @@ html.dark .origin{background:#2e1065;color:#e9d5ff}
 }
 @media (max-width:600px){
   .crumbs a:last-child{display:none}
-  .single + .postnav + .block .grid-3{gap:14px}
-  .single + .postnav + .block .grid-3 .card{display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:start}
-  .single + .postnav + .block .grid-3 .card .thumb img,.single + .postnav + .block .grid-3 .card .noimg{aspect-ratio:4/3}
-  .single + .postnav + .block .grid-3 .card h3{font-size:17px;margin-top:0}
+  .postnav + .block .grid-3{gap:14px}
+  .postnav + .block .grid-3 .card{display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:start}
+  .postnav + .block .grid-3 .card .thumb img,.postnav + .block .grid-3 .card .noimg{aspect-ratio:4/3}
+  .postnav + .block .grid-3 .card h3{font-size:17px;margin-top:0}
   .hero-img img{max-height:300px}
 }
 .crumbs{max-width:800px;margin-left:auto;margin-right:auto}
+.ad-slot{max-width:800px;margin:10px auto 0}.promo-label{letter-spacing:.6px}
